@@ -103,30 +103,29 @@ const PropertyTypeChip = ({ label, selected, onPress }) => (
 );
 
 /**
- * Form Input Component - Now uses TextInput for editable fields
+ * Form Input Component
  */
-const FormInput = ({ value, onChangeText, placeholder, editable = true, keyboardType = 'default', style }) => (
+const FormInput = ({ value, onChangeText, placeholder, keyboardType, maxLength, editable = true, style }) => (
   <View style={[styles.inputContainer, style]}>
     <TextInput
-      style={[styles.textInput, !editable && styles.textInputDisabled]}
+      style={styles.textInput}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor="#656565"
-      editable={editable}
       keyboardType={keyboardType}
+      maxLength={maxLength}
+      editable={editable}
     />
   </View>
 );
 
 const PROPERTY_TYPES = [
-  'Apartment / Flat',
-  'Serviced Apartment',
-  'Shortlet Apartment',
-  'Guest House',
+  'Apartment',
+  'House',
   'Duplex',
-  'Hostel',
-  'Bungalow',
+  'Penthouse',
+  'Studio',
   'Co-living Space',
   'Mini Flat',
   'Shared Room',
@@ -153,7 +152,6 @@ const LandlordRequestForm = () => {
 
   // Form data
   const [gender, setGender] = useState('');
-  const [bvn, setBvn] = useState('');
   const [selectedPropertyTypes, setSelectedPropertyTypes] = useState([]); // Changed to array for multi-select
   const [customPropertyType, setCustomPropertyType] = useState('');
   const [propertyLocation, setPropertyLocation] = useState('');
@@ -166,9 +164,11 @@ const LandlordRequestForm = () => {
   const [description, setDescription] = useState('');
   const [propertyImages, setPropertyImages] = useState([]);
   const [validIdImage, setValidIdImage] = useState(null);
+  const [landlordIdImage, setLandlordIdImage] = useState(null); // New field for landlord ID (required for managers/realtors)
   const [authorizationLetter, setAuthorizationLetter] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPendingModal, setShowPendingModal] = useState(false);
+  const [kycCompleted, setKycCompleted] = useState(false);
 
   const isPropertyManager = hostRole === 'manager';
 
@@ -184,16 +184,26 @@ const LandlordRequestForm = () => {
       const authUser = await authService.getUserData();
       const profileData = await profileService.getProfileData();
       
-      // Fetch fresh profile from server to get gender
+      // Fetch fresh profile from server to get gender and KYC status
       const serverProfile = await authService.fetchProfile();
       const serverData = serverProfile?.data || {};
+
+      // Check if KYC is completed
+      const kycStatus = serverData?.kycStatus || profileData?.kycStatus;
+      setKycCompleted(kycStatus === 'VERIFIED' || kycStatus === 'APPROVED');
+
+      // Mask NIN for display (show first 3 and last 4 digits)
+      const rawNin = serverData?.nin || profileData?.nin || '';
+      const maskedNin = rawNin.length >= 7 
+        ? `${rawNin.substring(0, 3)}${'*'.repeat(rawNin.length - 7)}${rawNin.substring(rawNin.length - 4)}`
+        : rawNin;
 
       setUserData({
         fullName: serverData?.fullName || authUser?.fullName || profileData?.name || '',
         email: serverData?.emailAddress || authUser?.email || profileData?.email || '',
         phone: serverData?.phoneNumber || profileData?.phone || '',
         location: serverData?.location || profileData?.location || '',
-        nin: serverData?.nin || profileData?.nin || '',
+        nin: maskedNin, // Masked NIN from KYC
       });
 
       // Auto-fill gender from server profile data or local profile
@@ -228,6 +238,8 @@ const LandlordRequestForm = () => {
           setPropertyImages(prev => [...prev, ...newImages].slice(0, 10)); // Max 10 images
         } else if (type === 'auth') {
           setAuthorizationLetter(result.assets[0].uri);
+        } else if (type === 'landlord') {
+          setLandlordIdImage(result.assets[0].uri);
         } else {
           setValidIdImage(result.assets[0].uri);
         }
@@ -242,6 +254,12 @@ const LandlordRequestForm = () => {
   };
 
   const handleSubmit = async () => {
+    // Check KYC completion first
+    if (!kycCompleted) {
+      toastService.notify('Please complete KYC verification before applying to become a host', 'error');
+      return;
+    }
+
     // Strict Validation
     if (!userData.fullName?.trim()) {
       toastService.notify('Full name is required', 'error');
@@ -263,8 +281,9 @@ const LandlordRequestForm = () => {
       toastService.notify('Location is required', 'error');
       return;
     }
-    if (!userData.nin?.trim() || userData.nin.length < 11) {
-      toastService.notify('Valid NIN (11 digits) is required', 'error');
+    // NIN is auto-filled from KYC, just verify it exists
+    if (!userData.nin?.trim()) {
+      toastService.notify('NIN from KYC verification is required', 'error');
       return;
     }
     if (selectedPropertyTypes.length === 0) {
@@ -299,6 +318,11 @@ const LandlordRequestForm = () => {
       toastService.notify('Valid ID image is required', 'error');
       return;
     }
+    // Require landlord ID for property managers and realtors
+    if (hostRole !== 'landlord' && !landlordIdImage) {
+      toastService.notify('Landlord ID image is required for property managers and realtors', 'error');
+      return;
+    }
     if (isPropertyManager && !authorizationLetter) {
       toastService.notify('Authorization letter is required', 'error');
       return;
@@ -313,7 +337,7 @@ const LandlordRequestForm = () => {
         email: userData.email,
         phone: userData.phone,
         location: userData.location,
-        nin: userData.nin,
+        nin: userData.nin, // Auto-appended from KYC
         gender: gender,
         propertyTypes: selectedPropertyTypes,
         customPropertyType: customPropertyType,
@@ -328,8 +352,8 @@ const LandlordRequestForm = () => {
         description: description,
         propertyImages: propertyImages,
         validIdImage: validIdImage,
+        landlordIdImage: landlordIdImage, // New field for landlord ID
         authorizationLetter: authorizationLetter,
-        bvn: bvn,
       };
 
       console.log('Submitting landlord request with strict validation:', applicationData);
@@ -351,102 +375,84 @@ const LandlordRequestForm = () => {
         hostRequestDate: new Date().toISOString(),
       });
 
-      // Refresh the host status context to update the UI on the profile screen
-      if (typeof refreshHostStatus === 'function') {
-        await refreshHostStatus();
-      }
+      // Refresh the host status context
+      await refreshHostStatus();
 
-      // Important: Stop the submitting modal before showing success
-      setIsSubmitting(false);
-      
-      // Show pending modal and navigate to pending screen ONLY after success
+      // Show success modal
       setShowPendingModal(true);
-      
-      // Navigate to pending screen after a short delay for the user to see the success state/modal
-      setTimeout(() => {
-        setShowPendingModal(false);
-        router.replace('/host-request-pending');
-      }, 2500);
-
+      setIsSubmitting(false);
     } catch (error) {
-      console.error('Error submitting form:', error);
-      setIsSubmitting(false); // Ensure loading stops on unexpected error
-      
-      // Use toastService for better UI consistency
-      const errorMessage = error.message || 'Failed to submit request. Please try again.';
-      toastService.notify(errorMessage, 'error');
-      
-      // Falling back to Alert only for critical system failures
-      if (error.status === 500) {
-        Alert.alert('System Error', 'An unexpected server error occurred. Our team has been notified.');
-      }
+      console.error('Error submitting landlord request:', error);
+      toastService.notify('Failed to submit host application. Please try again.', 'error');
+      setIsSubmitting(false);
     }
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          style={styles.closeButton}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/profile');
-            }
-          }}
+          style={styles.backButton}
+          onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <View style={styles.closeButtonCircle}>
-            <CloseIcon size={20} color="#000" />
-          </View>
+          <BackIcon size={24} color="#000" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Landlord Request Form</Text>
-        <View style={{ width: 40 }} />
+        <Text style={styles.headerTitle}>Host Application</Text>
+        <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView
+      <ScrollView 
         style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { alignItems: 'center' }]}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {/* Personal Information Section */}
         <View style={[styles.section, { width: containerWidth }]}>
-          <Text style={styles.sectionTitle}>Personal Information</Text>
-          <Text style={styles.sectionSubtitle}>
-            Your profile details have been pre-filled. You can edit them if needed.
-          </Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Personal Information</Text>
+            <Text style={styles.sectionSubtitle}>Please provide your personal details. All fields marked with * are required.</Text>
+          </View>
 
           <View style={styles.formGroup}>
             <FormInput 
               value={userData.fullName} 
               onChangeText={(text) => setUserData(prev => ({ ...prev, fullName: text }))}
               placeholder="Full Name *" 
+              editable={false}
+              style={{ backgroundColor: '#f0f0f0' }}
             />
             <FormInput 
               value={userData.email} 
               onChangeText={(text) => setUserData(prev => ({ ...prev, email: text }))}
               placeholder="Email Address *" 
               keyboardType="email-address"
+              editable={false}
+              style={{ backgroundColor: '#f0f0f0' }}
             />
             <FormInput 
               value={userData.phone} 
               onChangeText={(text) => setUserData(prev => ({ ...prev, phone: text }))}
               placeholder="Phone Number *" 
               keyboardType="phone-pad"
+              editable={false}
+              style={{ backgroundColor: '#f0f0f0' }}
             />
             <FormInput 
               value={userData.location} 
               onChangeText={(text) => setUserData(prev => ({ ...prev, location: text }))}
               placeholder="Your Location *" 
+              editable={false}
+              style={{ backgroundColor: '#f0f0f0' }}
             />
             <FormInput 
               value={userData.nin} 
               onChangeText={(text) => setUserData(prev => ({ ...prev, nin: text }))}
-              placeholder="NIN (11 digits) *" 
+              placeholder="NIN (Auto-filled from KYC) *" 
               keyboardType="numeric"
               maxLength={11}
+              editable={false}
+              style={{ backgroundColor: '#f0f0f0' }}
             />
 
             {/* Gender Selection */}
@@ -481,18 +487,6 @@ const LandlordRequestForm = () => {
                   <Text style={styles.genderText}>Other</Text>
                 </TouchableOpacity>
               </View>
-            </View>
-
-            <View style={styles.inputContainer}>
-              <TextInput
-                style={styles.textInput}
-                value={bvn}
-                onChangeText={setBvn}
-                placeholder="BVN"
-                placeholderTextColor="#656565"
-                keyboardType="numeric"
-                maxLength={11}
-              />
             </View>
           </View>
         </View>
@@ -529,23 +523,16 @@ const LandlordRequestForm = () => {
                     label={type}
                     selected={selectedPropertyTypes.includes(type)}
                     onPress={() => {
-                      setSelectedPropertyTypes(prev => {
-                        if (prev.includes(type)) {
-                          // Remove if already selected
-                          const newTypes = prev.filter(t => t !== type);
-                          if (type === 'Other') {
-                            setCustomPropertyType('');
-                          }
-                          return newTypes;
-                        } else {
-                          // Add if not selected
-                          return [...prev, type];
-                        }
-                      });
+                      if (selectedPropertyTypes.includes(type)) {
+                        setSelectedPropertyTypes(prev => prev.filter(t => t !== type));
+                      } else {
+                        setSelectedPropertyTypes(prev => [...prev, type]);
+                      }
                     }}
                   />
                 ))}
               </View>
+
               {/* Custom Property Type Input */}
               {selectedPropertyTypes.includes('Other') && (
                 <View style={[styles.inputContainer, styles.customPropertyInput]}>
@@ -742,6 +729,39 @@ const LandlordRequestForm = () => {
                 <Text style={[styles.uploadLabel, { color: '#D32F2F' }]}>Valid ID Document *</Text>
               </View>
 
+              {/* Landlord ID Upload (Conditional for Managers/Realtors) */}
+              {hostRole !== 'landlord' && (
+                <View style={{ marginBottom: 20 }}>
+                  <TouchableOpacity
+                    style={styles.uploadBox}
+                    onPress={() => handlePickImage('landlord')}
+                    activeOpacity={0.7}
+                  >
+                    {landlordIdImage ? (
+                      <View style={styles.imagePreviewContainer}>
+                        <Image source={{ uri: landlordIdImage }} style={styles.imagePreview} />
+                        <TouchableOpacity
+                          style={styles.removeImageButton}
+                          onPress={() => setLandlordIdImage(null)}
+                        >
+                          <CloseIcon size={12} color="#FFF" />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <>
+                        <UploadIcon size={24} color="#656565" />
+                        <Text style={styles.uploadText}>Upload Landlord Valid ID</Text>
+                        <Text style={styles.uploadHint}>File type: png, jpg</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  <Text style={[styles.uploadLabel, { color: '#D32F2F' }]}>Landlord ID Document *</Text>
+                  <Text style={styles.privacyStatement}>
+                    Your ID documents are encrypted and stored securely. They will only be used for verification purposes and shared with authorized admin personnel for review.
+                  </Text>
+                </View>
+              )}
+
               {/* Authorization Letter Upload (Conditional) */}
               {isPropertyManager && (
                 <View style={{ marginBottom: 20 }}>
@@ -797,36 +817,31 @@ const LandlordRequestForm = () => {
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* Submitting Modal */}
-      <Modal
-        visible={isSubmitting}
-        transparent={true}
-        animationType="fade"
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.submittingModalContent}>
-            <ActivityIndicator size="large" color="#010135" />
-            <Text style={styles.submittingText}>Submitting Application...</Text>
-            <Text style={styles.submittingSubText}>Please wait while we process your request.</Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Success/Pending Modal */}
+      {/* Pending Modal */}
       <Modal
         visible={showPendingModal}
-        transparent={true}
-        animationType="slide"
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPendingModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.successModalContent}>
-            <View style={styles.successIconCircle}>
-              <Ionicons name="checkmark" size={40} color="#FFFFFF" />
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconContainer}>
+              <Ionicons name="checkmark-circle" size={60} color="#010135" />
             </View>
-            <Text style={styles.successTitle}>Application Submitted!</Text>
-            <Text style={styles.successMessage}>
-              Your request to become a host is being reviewed. We will notify you once it is approved.
+            <Text style={styles.modalTitle}>Application Submitted!</Text>
+            <Text style={styles.modalMessage}>
+              Your host application has been submitted successfully. Our team will review your application and get back to you within 24-48 hours.
             </Text>
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={() => {
+                setShowPendingModal(false);
+                router.back();
+              }}
+            >
+              <Text style={styles.modalButtonText}>Done</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -845,99 +860,78 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
   },
-  closeButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeButtonCircle: {
+  backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '500',
-    
-    color: '#000000',
+    fontWeight: '600',
+    color: '#111827',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingVertical: 20,
+    alignItems: 'center',
   },
   section: {
-    marginBottom: 30,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 16,
+    marginBottom: 20,
+  },
+  sectionHeader: {
+    marginBottom: 16,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    
-    color: '#000000',
-    marginBottom: 8,
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#111827',
+    marginBottom: 4,
   },
   sectionSubtitle: {
     fontSize: 14,
-    
-    color: '#656565',
-    marginBottom: 20,
+    color: '#6B7280',
     lineHeight: 20,
   },
   formGroup: {
-    gap: 10,
+    gap: 16,
   },
   inputContainer: {
-    height: 44,
-    backgroundColor: '#F6F6F6',
-    borderRadius: 25,
+    height: 50,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#000000',
-    paddingHorizontal: 18,
-    justifyContent: 'center',
+    borderColor: '#7c7c7c',
+    paddingHorizontal: 16,
   },
   textInput: {
     fontSize: 14,
-    fontWeight: '500',
-    
     color: '#000000',
-  },
-  textInputDisabled: {
-    color: '#656565',
-  },
-  inputText: {
-    fontSize: 14,
-    fontWeight: '500',
-    
-    color: '#000000',
-  },
-  inputTextDisabled: {
-    color: '#656565',
-  },
-  textInput: {
-    fontSize: 14,
-    fontWeight: '500',
-    
-    color: '#000000',
+    flex: 1,
   },
   genderContainer: {
-    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   genderLabel: {
     fontSize: 14,
-    
-    color: '#656565',
-    marginBottom: 10,
+    fontWeight: '500',
+    color: '#111827',
   },
   genderOptions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 20,
   },
   genderOption: {
@@ -946,11 +940,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 2,
-    borderColor: '#888888',
+    borderColor: '#7c7c7c',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -965,12 +959,10 @@ const styles = StyleSheet.create({
   },
   genderText: {
     fontSize: 14,
-    fontWeight: '500',
-    
-    color: '#000000',
+    color: '#111827',
   },
   propertyTypeContainer: {
-    gap: 15,
+    gap: 12,
   },
   propertyTypeHeader: {
     flexDirection: 'row',
@@ -980,75 +972,86 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 14,
     fontWeight: '500',
-    
-    color: '#000000',
+    color: '#111827',
+    marginBottom: 8,
   },
   fieldValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    
-    color: '#454545',
+    fontSize: 12,
+    color: '#6B7280',
   },
   selectedTypesText: {
     fontSize: 12,
-    fontWeight: '400',
-    
     color: '#010135',
     marginTop: 4,
-    marginBottom: 8,
   },
   propertyTypeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  customPropertyInput: {
-    marginTop: 5,
-  },
   propertyChip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#888888',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#7c7c7c',
+    backgroundColor: '#FFFFFF',
   },
   propertyChipSelected: {
+    backgroundColor: '#010135',
     borderColor: '#010135',
-    backgroundColor: '#E5EFFF',
   },
   propertyChipText: {
     fontSize: 12,
-    fontWeight: '500',
-    
-    color: '#292929',
+    color: '#111827',
   },
   propertyChipTextSelected: {
-    color: '#010135',
+    color: '#FFFFFF',
+  },
+  customPropertyInput: {
+    marginTop: 8,
+  },
+  roleContainer: {
+    marginTop: 16,
+  },
+  roleOptions: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  roleChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#7c7c7c',
+    backgroundColor: '#FFFFFF',
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  roleChipSelected: {
+    backgroundColor: '#010135',
+    borderColor: '#010135',
+  },
+  roleChipText: {
+    fontSize: 12,
+    color: '#111827',
+    textAlign: 'center',
+  },
+  roleChipTextSelected: {
+    color: '#FFFFFF',
   },
   toggleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    // Premium shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    alignItems: 'center',
+    marginTop: 16,
   },
   toggleLabel: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 14,
     color: '#111827',
-    flex: 1,
-    marginRight: 12,
   },
   descriptionContainer: {
     gap: 10,
@@ -1062,7 +1065,6 @@ const styles = StyleSheet.create({
   },
   descriptionInput: {
     fontSize: 14,
-    
     color: '#000000',
     flex: 1,
   },
@@ -1086,182 +1088,125 @@ const styles = StyleSheet.create({
   uploadText: {
     fontSize: 14,
     fontWeight: '500',
-    
     color: '#000000',
   },
   uploadHint: {
     fontSize: 10,
-    
     color: '#656565',
   },
   uploadLabel: {
     fontSize: 12,
-    fontWeight: '500',
-    
-    color: '#6371F1',
+    color: '#6B7280',
+    marginTop: 4,
+  },
+  privacyStatement: {
+    fontSize: 11,
+    color: '#656565',
+    marginTop: 8,
+    lineHeight: 14,
   },
   imagePreviewScroll: {
-    marginTop: 10,
+    marginTop: 12,
   },
   imagePreviewContainer: {
-    marginRight: 10,
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+    overflow: 'hidden',
+    marginRight: 8,
     position: 'relative',
   },
   imagePreview: {
-    width: 60,
-    height: 60,
-    borderRadius: 8,
+    width: '100%',
+    height: '100%',
   },
   removeImageButton: {
     position: 'absolute',
-    top: -6,
-    right: -6,
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    borderRadius: 12,
     width: 20,
     height: 20,
-    borderRadius: 10,
-    backgroundColor: '#FF4444',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  idPreview: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 8,
-  },
   submitSection: {
-    gap: 20,
-    marginBottom: 20,
+    marginTop: 20,
+    width: '100%',
+    paddingHorizontal: 20,
   },
   termsText: {
     fontSize: 12,
-    
-    color: '#000000',
+    color: '#6B7280',
     textAlign: 'center',
+    marginBottom: 16,
     lineHeight: 18,
   },
   termsBold: {
-    fontWeight: '700',
-    
+    fontWeight: '600',
   },
   submitButton: {
-    height: 50,
     backgroundColor: '#010135',
-    borderRadius: 25,
+    borderRadius: 8,
+    paddingVertical: 16,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   submitButtonDisabled: {
-    opacity: 0.6,
+    backgroundColor: '#A0A0A0',
   },
   submitButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    
     color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
   bottomSpacer: {
     height: 40,
   },
-  toggleSubLabel: {
-    fontSize: 12,
-    color: '#656565',
-    marginTop: 2,
-  },
-  authLetterPreviewContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  authLetterText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#010135',
-  },
-  roleContainer: {
-    marginTop: 15,
-    marginBottom: 10,
-  },
-  roleOptions: {
-    gap: 10,
-    marginTop: 12,
-  },
-  roleChip: {
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-    backgroundColor: '#F6F6F6',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-  },
-  roleChipSelected: {
-    backgroundColor: '#010135',
-    borderColor: '#010135',
-  },
-  roleChipText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#656565',
-  },
-  roleChipTextSelected: {
-    color: '#FFFFFF',
-  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
+    paddingHorizontal: 20,
   },
-  submittingModalContent: {
+  modalContent: {
     backgroundColor: '#FFFFFF',
-    padding: 30,
-    borderRadius: 20,
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    maxWidth: 320,
     alignItems: 'center',
-    gap: 15,
-    width: '80%',
   },
-  submittingText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#010135',
+  modalIconContainer: {
+    marginBottom: 16,
   },
-  submittingSubText: {
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#111827',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  modalMessage: {
     fontSize: 14,
-    color: '#656565',
+    color: '#6B7280',
     textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 20,
   },
-  successModalContent: {
-    backgroundColor: '#FFFFFF',
-    padding: 40,
-    borderRadius: 30,
-    alignItems: 'center',
-    width: '85%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 10,
+  modalButton: {
+    backgroundColor: '#010135',
+    borderRadius: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    width: '100%',
   },
-  successIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#4CAF50',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  successTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#010135',
-    marginBottom: 10,
-    textAlign: 'center',
-  },
-  successMessage: {
+  modalButtonText: {
+    color: '#FFFFFF',
     fontSize: 16,
-    color: '#656565',
+    fontWeight: '600',
     textAlign: 'center',
-    lineHeight: 24,
   },
 });
 

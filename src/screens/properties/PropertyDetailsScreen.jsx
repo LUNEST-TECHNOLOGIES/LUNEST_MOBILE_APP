@@ -817,11 +817,41 @@ const PropertyDetailsScreen = () => {
         return "Nigeria";
       })(),
       images: propertyImages,
-      available: listing.status === "ACTIVE" || listing.status === "AVAILABLE",
-      isBooked: listing.status === "BOOKED",
+      available: (() => {
+        if (listing.status === "ACTIVE" || listing.status === "AVAILABLE") return true;
+        if (listing.status === "BOOKED" && (listing.bookedUntil || listing.bookingExpiryDate)) {
+          const bookedTime = new Date(listing.bookedUntil || listing.bookingExpiryDate).getTime();
+          if (!isNaN(bookedTime) && bookedTime < Date.now()) return true;
+        }
+        return false;
+      })(),
+      isBooked: (() => {
+        if (listing.status !== "BOOKED") return false;
+        if (listing.bookedUntil || listing.bookingExpiryDate) {
+          const bookedTime = new Date(listing.bookedUntil || listing.bookingExpiryDate).getTime();
+          if (!isNaN(bookedTime) && bookedTime < Date.now()) return false;
+        }
+        return true;
+      })(),
       isPaused: listing.status === "PAUSED",
-      isUnavailable: listing.status === "BOOKED" || listing.status === "PAUSED",
-      status: listing.status,
+      isUnavailable: (() => {
+        if (listing.status === "PAUSED") return true;
+        if (listing.status === "BOOKED") {
+          if (listing.bookedUntil || listing.bookingExpiryDate) {
+            const bookedTime = new Date(listing.bookedUntil || listing.bookingExpiryDate).getTime();
+            if (!isNaN(bookedTime) && bookedTime < Date.now()) return false;
+          }
+          return true;
+        }
+        return listing.status !== "ACTIVE" && listing.status !== "AVAILABLE";
+      })(),
+      status: (() => {
+        if (listing.status === "BOOKED" && (listing.bookedUntil || listing.bookingExpiryDate)) {
+          const bookedTime = new Date(listing.bookedUntil || listing.bookingExpiryDate).getTime();
+          if (!isNaN(bookedTime) && bookedTime < Date.now()) return "AVAILABLE";
+        }
+        return listing.status;
+      })(),
       bookedUntil: listing.bookedUntil || listing.bookingExpiryDate,
       price: formatCurrency(listing.propertyPrice?.amount || listing.propertyPrice?.price || listing.price || 0),
       priceType: `per ${listing.pricingPeriod || "night"}`,
@@ -1370,10 +1400,12 @@ const PropertyDetailsScreen = () => {
 
   // Get image URLs for the viewer (string URIs)
   const getImageUrlsForViewer = () => {
-    return propertyData.images
+    const rawImages = propertyData.images;
+    const list = Array.isArray(rawImages) ? rawImages : [];
+    return list
       .map((img) => {
         if (typeof img === "string") return img;
-        if (img.uri) return img.uri;
+        if (img && typeof img === "object" && img.uri) return img.uri;
         return null;
       })
       .filter(Boolean);
@@ -1634,7 +1666,13 @@ const PropertyDetailsScreen = () => {
   };
 
   const renderLandmarkSection = () => {
-    const landmarks = (propertyData.landmarks || []).filter(
+    const rawLandmarks = propertyData.landmarks;
+    const safeLandmarks = Array.isArray(rawLandmarks)
+      ? rawLandmarks
+      : typeof rawLandmarks === "string"
+        ? rawLandmarks.split(",").map((s) => s.trim())
+        : [];
+    const landmarks = safeLandmarks.filter(
       (l) => l && String(l).trim() !== "",
     );
 

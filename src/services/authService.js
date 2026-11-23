@@ -1121,6 +1121,14 @@ class AuthService {
         const isAuthError = error.status === 401 || error.status === 403 || error.status === 400 || error.status === 404;
 
         if (isAuthError) {
+          // Double-check if the access token itself is still valid before wiping the user's session
+          const currentToken = await secureStorageService.getSecureItem(SECURE_KEYS.AUTH_TOKEN);
+          const isCurrentTokenExpired = await this._isTokenExpired();
+          if (currentToken && !isCurrentTokenExpired) {
+            console.warn("[AuthService] Refresh rejected but access token is still active. Keeping local session.");
+            return false;
+          }
+
           console.warn("[AuthService] Clearing tokens due to definitive auth failure:", error.status);
           await this._clearTokens();
           try {

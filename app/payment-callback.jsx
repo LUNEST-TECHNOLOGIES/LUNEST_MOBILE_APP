@@ -135,6 +135,7 @@ export default function PaymentCallbackScreen() {
     if (!cancelled) throw new Error(cancellation?.message || "The booking cancellation was not confirmed.");
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["bookings"] }),
+      queryClient.invalidateQueries({ queryKey: ["bookings:guestBookings"] }),
       queryClient.invalidateQueries({ queryKey: ["listing"] }),
       queryClient.invalidateQueries({ queryKey: ["listings"] }),
       queryClient.invalidateQueries({ queryKey: ["exploreListings"] }),

@@ -934,6 +934,34 @@ const LandlordRequestForm = () => {
           </View>
         </View>
 
+        {/* Partner Pricing & Transparency Card */}
+        <View style={[styles.pricingNoticeCard, { width: containerWidth }]}>
+          <View style={styles.pricingNoticeHeader}>
+            <Ionicons name="shield-checkmark" size={20} color="#010135" />
+            <Text style={styles.pricingNoticeTitle}>Transparent Partner Commission</Text>
+          </View>
+          <View style={styles.pricingNoticeBody}>
+            <View style={styles.pricingRow}>
+              <View style={styles.pricingDot} />
+              <Text style={styles.pricingText}>
+                <Text style={styles.pricingBold}>₦0 Upfront Fee:</Text> Free to list, publish, and showcase your properties on LUNEST.
+              </Text>
+            </View>
+            <View style={styles.pricingRow}>
+              <View style={styles.pricingDot} />
+              <Text style={styles.pricingText}>
+                <Text style={styles.pricingBold}>3% Host Service Fee:</Text> Only charged on confirmed, successful bookings completed via the app (short-stay or annual rental). You keep <Text style={styles.pricingBold}>97%</Text> of your rental payout.
+              </Text>
+            </View>
+            <View style={styles.pricingRow}>
+              <View style={styles.pricingDot} />
+              <Text style={styles.pricingText}>
+                <Text style={styles.pricingBold}>Escrow Protection:</Text> 100% rental escrow protection with automated 24-hour caution deposit dispute coverage against damages.
+              </Text>
+            </View>
+          </View>
+        </View>
+
         {/* Submit Section */}
         <View style={[styles.submitSection, { width: containerWidth }]}>
           <Text style={styles.termsText}>
@@ -1354,6 +1382,54 @@ const styles = StyleSheet.create({
     height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pricingNoticeCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#010135',
+    padding: 16,
+    marginHorizontal: 20,
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  pricingNoticeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  pricingNoticeTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#010135',
+  },
+  pricingNoticeBody: {
+    gap: 8,
+  },
+  pricingRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  pricingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#010135',
+    marginTop: 6,
+  },
+  pricingText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 18,
+  },
+  pricingBold: {
+    fontWeight: '700',
+    color: '#0F172A',
   },
   submitSection: {
     marginTop: 20,

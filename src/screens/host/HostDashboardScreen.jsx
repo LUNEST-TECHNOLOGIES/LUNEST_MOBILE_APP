@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: 16,
-    paddingBottom: 24,
+    paddingBottom: 110,
     gap: 24,
   },
   quickActionsRow: {

@@ -32,6 +32,7 @@ export default function RootLayout() {
   const [isLoading, setIsLoading] = useState(true);
   const [startupError, setStartupError] = useState(false);
   const startupPromise = useRef(null);
+  const startupGeneration = useRef(0); // Prevents stale async callbacks after retry
   const wasAuthenticated = useRef(false); // Track if user was previously logged in
   const router = useRouter();
   const segments = useSegments();
@@ -100,25 +101,28 @@ export default function RootLayout() {
 
   const checkAppStatus = async () => {
     setStartupError(false);
+    const generation = ++startupGeneration.current;
     try {
       if (!startupPromise.current) {
         const pending = (async () => {
           await Promise.all([apiClient.initialize(), authService.initialize()]);
-          await restoreOfflineQueries();
+          // Restore offline queries non-blocking — not critical for initial render
+          restoreOfflineQueries().catch(() => {});
         })();
         startupPromise.current = pending;
         pending.then(() => {
-          // A slow refresh may still finish after the recovery message appears.
+          // Guard against stale resolves from a previous attempt
+          if (startupGeneration.current !== generation) return;
           setStartupError(false);
           setIsLoading(false);
         }).finally(() => { if (startupPromise.current === pending) startupPromise.current = null; }).catch(() => {});
       }
-      await withStartupTimeout(startupPromise.current);
-      setIsLoading(false);
+      await withStartupTimeout(startupPromise.current, 8000);
+      if (startupGeneration.current === generation) setIsLoading(false);
     } catch (error) {
       console.error("Error checking app status:", error);
       startupPromise.current = null;
-      setStartupError(true);
+      if (startupGeneration.current === generation) setStartupError(true);
     }
   };
 

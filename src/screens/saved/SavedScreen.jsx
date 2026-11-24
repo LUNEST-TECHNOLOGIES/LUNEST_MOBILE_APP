@@ -502,6 +502,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 20,
+    paddingBottom: 110,
   },
   columnWrapper: {
     justifyContent: "space-between",

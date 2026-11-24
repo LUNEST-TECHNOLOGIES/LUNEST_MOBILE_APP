@@ -226,22 +226,24 @@ const HostBottomNav = ({ activeTab: propActiveTab, onTabPress: propOnTabPress })
       pointerEvents="box-none"
     >
       <View style={[styles.pillContainer, isTablet && styles.pillContainerTablet]}>
-        {/* Background Blur */}
+        {/* iOS 26 Liquid Glass: ultra-thin material blur */}
         <BlurView
-          intensity={Platform.OS === "ios" ? 85 : 95}
-          tint="light"
+          intensity={Platform.OS === "ios" ? 96 : 90}
+          tint={Platform.OS === "ios" ? "systemUltraThinMaterial" : "light"}
           style={[StyleSheet.absoluteFill, { borderRadius: 36 }]}
         />
-        {/* Soft translucent fallback overlay */}
+        {/* Translucent glass overlay */}
         <View style={[StyleSheet.absoluteFill, styles.bgOverlay]} />
+        {/* Specular top highlight (liquid glass glint) */}
+        <View style={styles.specularHighlight} pointerEvents="none" />
 
         {/* Navigation Tabs Row */}
         <View style={styles.tabsRow}>
           {HOST_TABS.map((tab) => {
             const isActive = activeTab === tab.key;
             const IconComponent = tab.Icon;
-            const iconColor = isActive ? "#192DFF" : "#6D6D6D";
-            const textColor = isActive ? "#192DFF" : "#6D6D6D";
+            const iconColor = isActive ? "#192DFF" : "#8A8A9A";
+            const textColor = isActive ? "#192DFF" : "#8A8A9A";
             const isProfileTab = tab.key === "profile";
 
             const anchorId =
@@ -273,6 +275,8 @@ const HostBottomNav = ({ activeTab: propActiveTab, onTabPress: propOnTabPress })
                       { transform: [{ scale: pressScales[tab.key] }] },
                     ]}
                   >
+                    {/* Glass capsule inner specular highlight */}
+                    {isActive && <View style={styles.capsuleSpecular} pointerEvents="none" />}
                     {/* Tab Icon */}
                     {isProfileTab && resolvedAvatarUri ? (
                       <View
@@ -364,23 +368,25 @@ const styles = StyleSheet.create({
     borderRadius: 36,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.08)",
+    // iOS 26 Liquid Glass: white specular border
+    borderColor: Platform.OS === "ios"
+      ? "rgba(255, 255, 255, 0.52)"
+      : "rgba(255, 255, 255, 0.38)",
     paddingVertical: 4,
     paddingHorizontal: 4,
-    backgroundColor:
-      Platform.OS === "ios"
-        ? "rgba(255, 255, 255, 0.82)"
-        : "rgba(255, 255, 255, 0.92)",
-    // Shadow directly on pillContainer so it tightly follows the rounded pill shape
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
-    elevation: 8,
+    backgroundColor: Platform.OS === "ios"
+      ? "rgba(255, 255, 255, 0.0)"
+      : "rgba(255, 255, 255, 0.92)",
+    shadowColor: "#1a1f5a",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 24,
+    elevation: 12,
     ...(Platform.OS === "web" && {
-      backdropFilter: "blur(20px)",
-      WebkitBackdropFilter: "blur(20px)",
+      backdropFilter: "blur(28px) saturate(180%)",
+      WebkitBackdropFilter: "blur(28px) saturate(180%)",
       WebkitMaskImage: "-webkit-radial-gradient(white, black)",
+      backgroundColor: "rgba(255, 255, 255, 0.72)",
     }),
   },
   pillContainerTablet: {
@@ -390,10 +396,19 @@ const styles = StyleSheet.create({
   },
   bgOverlay: {
     borderRadius: 36,
-    backgroundColor:
-      Platform.OS === "ios"
-        ? "rgba(255, 255, 255, 0.70)"
-        : "rgba(255, 255, 255, 0.88)",
+    backgroundColor: Platform.OS === "ios"
+      ? "rgba(255, 255, 255, 0.0)"
+      : "rgba(255, 255, 255, 0.82)",
+  },
+  specularHighlight: {
+    position: "absolute",
+    top: 2,
+    left: 20,
+    right: 20,
+    height: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderRadius: 1,
+    zIndex: 5,
   },
   tabsRow: {
     flexDirection: "row",
@@ -420,8 +435,22 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   capsuleActive: {
-    backgroundColor: "rgba(25, 45, 255, 0.09)",
-    borderColor: "rgba(25, 45, 255, 0.16)",
+    backgroundColor: Platform.OS === "ios"
+      ? "rgba(255, 255, 255, 0.40)"
+      : "rgba(25, 45, 255, 0.09)",
+    borderColor: Platform.OS === "ios"
+      ? "rgba(255, 255, 255, 0.60)"
+      : "rgba(25, 45, 255, 0.16)",
+  },
+  capsuleSpecular: {
+    position: "absolute",
+    top: 2,
+    left: "15%",
+    right: "15%",
+    height: 0.75,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderRadius: 1,
+    zIndex: 2,
   },
   pressed: {
     opacity: 0.7,

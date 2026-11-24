@@ -1202,7 +1202,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   bottomSpacer: {
-    height: 60,
+    height: 110,
   },
   // Loading State Styles
   loadingContainer: {

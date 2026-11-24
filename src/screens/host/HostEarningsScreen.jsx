@@ -872,7 +872,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   bottomSpacer: {
-    height: 40,
+    height: 110,
   },
 });
 

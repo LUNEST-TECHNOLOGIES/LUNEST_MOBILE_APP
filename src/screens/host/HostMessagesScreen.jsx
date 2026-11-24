@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 20,
-    paddingBottom: 90,
+    paddingBottom: 110,
   },
   loadingWrapper: {
     flex: 1,

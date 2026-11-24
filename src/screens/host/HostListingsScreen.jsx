@@ -2256,7 +2256,7 @@ const styles = StyleSheet.create({
     gap: 15,
   },
   bottomSpacer: {
-    height: 60,
+    height: 110,
   },
 
   // Listing Card Styles

@@ -7,6 +7,16 @@
 
 import { Platform, Image as RNImage, NativeModules } from "react-native";
 
+// react-native-compressor for native photo/video compression
+let NativeCompressor = null;
+if (Platform.OS !== "web") {
+  try {
+    NativeCompressor = require("react-native-compressor").Image;
+  } catch (e) {
+    console.log("📁 [ImageCompression] react-native-compressor not available");
+  }
+}
+
 // Only import expo-file-system on native platforms
 let LegacyFileSystem = null;
 let FileAPI = null;
@@ -200,7 +210,7 @@ class ImageCompressionService {
         }
       }
 
-      // Native platform - use expo-image-manipulator
+      // Native platform - use react-native-compressor (preferred) or expo-image-manipulator
       // Get original file size
       const originalSize = await this.getFileSize(imageUri);
       console.log(
@@ -218,6 +228,25 @@ class ImageCompressionService {
         };
       }
 
+      // Try react-native-compressor first (installed and reliable)
+      if (NativeCompressor) {
+        try {
+          const qualityTarget = Math.min(0.8, (maxSizeMB * 1024 * 1024) / Math.max(originalSize, 1));
+          const compressedUri = await NativeCompressor.compress(imageUri, {
+            compressionMethod: "auto",
+            quality: Math.max(0.4, qualityTarget),
+            maxWidth: 2048,
+            maxHeight: 2048,
+          });
+          const compressedSize = await this.getFileSize(compressedUri);
+          console.log("✅ [ImageCompression] react-native-compressor done:", this.formatBytes(compressedSize));
+          return { uri: compressedUri, size: compressedSize, compressed: true };
+        } catch (compressorError) {
+          console.warn("⚠️ [ImageCompression] react-native-compressor failed:", compressorError.message);
+        }
+      }
+
+      // Fallback: expo-image-manipulator (if available)
       // Need to compress - get image dimensions
       const dimensions = await this.getImageDimensions(imageUri);
       console.log("📐 [ImageCompression] Original dimensions:", dimensions);

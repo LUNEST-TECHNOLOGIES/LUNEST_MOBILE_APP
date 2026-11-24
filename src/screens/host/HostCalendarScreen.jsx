@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     marginTop: 24,
+    marginBottom: 110,
     gap: 24,
   },
   legendItem: {

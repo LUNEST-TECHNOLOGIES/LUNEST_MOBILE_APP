@@ -3,28 +3,14 @@ import { Image } from "react-native";
 
 import { TAB_ICON_DATA } from "./tabIconData";
 
-// One rounded icon set (Ionicons) for the bottom navigation on iOS, Android,
-// web and PWA. Embedded as data URIs (scale 3 → 24pt) so the icons appear
-// immediately — bundled PNGs were fetched from Metro in Expo Go and showed late.
+// The original bottom-nav icons on iOS, Android, web and PWA, embedded as
+// data URIs (scale 3 → 24pt) so they appear immediately. Bundled PNG requires
+// were fetched from Metro in Expo Go and showed late or not at all.
 const icon = (key) => ({ uri: TAB_ICON_DATA[key], scale: 3, width: 24, height: 24 });
 
-// Keys kept from the previous MaterialCommunityIcons set so call sites don't change.
-export const TAB_ICONS = {
-  "view-dashboard": icon("dashboard"),
-  "view-dashboard-outline": icon("dashboard-outline"),
-  "calendar-month": icon("bookings"),
-  "calendar-month-outline": icon("bookings-outline"),
-  "home-city": icon("listings"),
-  "home-city-outline": icon("listings-outline"),
-  "message-text": icon("messages"),
-  "message-text-outline": icon("messages-outline"),
-  "account-circle": icon("profile"),
-  "account-circle-outline": icon("profile-outline"),
-  home: icon("home"),
-  "home-outline": icon("home-outline"),
-  heart: icon("saved"),
-  "heart-outline": icon("saved-outline"),
-};
+export const TAB_ICONS = Object.fromEntries(
+  Object.keys(TAB_ICON_DATA).map((key) => [key, icon(key)])
+);
 
 /** Icon component for FloatingBottomNav (web/PWA): same PNGs, tinted with the tab colour. */
 export const makeNavIcon = (outline, filled) => {

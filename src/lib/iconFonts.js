@@ -1,15 +1,76 @@
+import { Platform } from "react-native";
 import * as Font from "expo-font";
+import { Asset } from "expo-asset";
+import * as FileSystem from "expo-file-system/legacy";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 
 // Icon fonts used across the app. In Expo Go these are downloaded from Metro
-// at runtime; every <Ionicons> that mounts before the font is ready starts its
-// own download and, if that fails, throws an uncaught "ExpoAsset.downloadAsync
-// has been rejected" and stays blank. Loading the font once at startup — with
-// retries — means icons find it already loaded and never fetch it themselves.
+// at runtime, and every <Ionicons> that mounts before the font is ready starts
+// its own download. On Android those downloads all write the same cache file
+// (ExponentAsset-<hash>.ttf) at once and truncate each other, leaving it empty:
+// "Font file for ionicons is empty" on every icon, and the broken file is
+// reused on later launches. So we fetch each font ourselves, once, into our own
+// file, check it is not empty, and register that file. Icons then find the
+// font already loaded and never download it themselves.
 const ICON_FONTS = { ...Ionicons.font, ...MaterialIcons.font };
 
 const allLoaded = () => Object.keys(ICON_FONTS).every((name) => Font.isLoaded(name));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const MIN_FONT_BYTES = 1024;
+
+async function fileSize(uri) {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists ? info.size || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** The remote URL of a font that must be downloaded (Expo Go / dev), else null. */
+function remoteFontUrl(moduleId) {
+  if (Platform.OS === "web" || !FileSystem.cacheDirectory) return null;
+  const asset = Asset.fromModule(moduleId);
+  return /^https?:/i.test(asset.uri || "") ? asset : null;
+}
+
+/** A local file:// URI holding the font, downloaded and checked if needed. */
+async function downloadFontFile(name, asset) {
+  const remote = asset.uri;
+  const target = `${FileSystem.cacheDirectory}lunest-font-${name}-${asset.hash || "x"}.ttf`;
+  if ((await fileSize(target)) >= MIN_FONT_BYTES) return target;
+
+  await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {});
+  const result = await FileSystem.downloadAsync(remote, target);
+  if (result?.status && result.status >= 400) throw new Error(`Font ${name} download failed (${result.status})`);
+  if ((await fileSize(target)) < MIN_FONT_BYTES) {
+    await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {});
+    throw new Error(`Font ${name} downloaded empty`);
+  }
+  return target;
+}
+
+// expo-font shares one in-flight load per font name, so registering this
+// asset-like source first makes every icon wait on our safe download instead
+// of starting its own.
+function safeFontSource(name, moduleId) {
+  const asset = remoteFontUrl(moduleId);
+  if (!asset) return moduleId;
+  return {
+    downloaded: false,
+    localUri: null,
+    async downloadAsync() {
+      this.localUri = await downloadFontFile(name, asset);
+      this.downloaded = true;
+    },
+  };
+}
+
+async function loadOnce() {
+  const pending = Object.entries(ICON_FONTS).filter(([name]) => !Font.isLoaded(name));
+  await Promise.all(pending.map(([name, moduleId]) => Font.loadAsync({ [name]: safeFontSource(name, moduleId) })));
+}
 
 let loading = null;
 
@@ -20,7 +81,7 @@ export function preloadIconFonts({ attempts = 5 } = {}) {
   loading = (async () => {
     for (let i = 0; i < attempts; i++) {
       try {
-        await Font.loadAsync(ICON_FONTS);
+        await loadOnce();
         return true;
       } catch (error) {
         if (i === attempts - 1) {

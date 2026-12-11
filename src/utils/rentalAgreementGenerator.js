@@ -64,20 +64,26 @@ export const generateRentalAgreementHTML = ({
   const breakdown = booking.pricingBreakdown || {};
   
   // Amounts
-  const rentFee = breakdown.rentFee || booking.totalAmount?.price || 0;
+  // Old bookings without a breakdown: treat the amount paid as rent.
+  const rentFee = Number(breakdown.rentFee ?? breakdown.rent ?? (Object.keys(breakdown).length ? 0 : booking.totalAmount?.price) ?? 0) || 0;
   // Note: In some parts of app, serviceCharge is host's fee, in others it might be platform. 
   // Based on strict user text: "LUNEST Guest Service Charge" vs "Host Service Fee"
   // We'll use what we have.
-  const serviceCharge = breakdown.serviceCharge || 0; // Usually set by host in this app context? Or platform? 
+  const serviceCharge = Number(breakdown.serviceCharge || 0) || 0;
   // In `BookingSummary` we saw serviceCharge is set by host.
-  const securityDeposit = breakdown.securityDeposit || 0;
-  const guestTotal = breakdown.guestTotal || (rentFee + serviceCharge + securityDeposit);
-  
-  // App fee / Guest Service Charge calculation (approx 5% if not stored)
-  // If breakdown has guestFee, use it.
-  const guestServiceCharge = breakdown.guestFee || breakdown.appCharge || Math.round((rentFee + serviceCharge + securityDeposit) * 0.05);
+  const securityDeposit = Number(breakdown.securityDeposit ?? breakdown.cautionFee ?? 0) || 0;
+  const couponDiscount = Number(breakdown.couponDiscount || 0) || 0;
 
-  const formatCurrency = (amount) => `₦${(amount || 0).toLocaleString()}`;
+  // Fallbacks mirror the server's PricingService: 5% guest fee on
+  // (rent + service charge + caution − coupon), 7.5% VAT on the fee, kobo rounding.
+  const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const guestBase = r2(Math.max(0, rentFee + serviceCharge + securityDeposit - couponDiscount));
+  const guestServiceCharge = Number(breakdown.guestFee) || (guestBase > 0 ? Math.max(0.01, r2(guestBase * 0.05)) : 0);
+  const guestVat = Number(breakdown.guestVat) || (guestServiceCharge > 0 ? Math.max(0.01, r2(guestServiceCharge * 0.075)) : 0);
+  const guestTotal = Number(breakdown.guestTotal) || r2(guestBase + guestServiceCharge + guestVat);
+
+  const formatCurrency = (amount) =>
+    `₦${Number(amount || 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // 3. Parties Info
   const hostName = host.fullName || `${host.firstName || ""} ${host.lastName || ""}`.trim() || "Host Name Not Provided";
@@ -216,8 +222,11 @@ export const generateRentalAgreementHTML = ({
     <tr><td>Base Rental Rate/Fee</td><td class="amount-col">${formatCurrency(rentFee)}</td></tr>
     <tr><td>Cleaning Fee (if applicable)</td><td class="amount-col">${formatCurrency(0)}</td></tr>
     <tr><td>Utility Fee (if applicable)</td><td class="amount-col">${formatCurrency(0)}</td></tr>
+    <tr><td>Property Service Charge</td><td class="amount-col">${formatCurrency(serviceCharge)}</td></tr>
     <tr><td>Security Deposit (if applicable)</td><td class="amount-col">${formatCurrency(securityDeposit)}</td></tr>
+    ${couponDiscount > 0 ? `<tr><td>Coupon Discount</td><td class="amount-col">−${formatCurrency(couponDiscount)}</td></tr>` : ""}
     <tr><td>LUNEST Guest Service Charge</td><td class="amount-col">${formatCurrency(guestServiceCharge)}</td></tr>
+    <tr><td>VAT on Service Charge (7.5%)</td><td class="amount-col">${formatCurrency(guestVat)}</td></tr>
     <tr><td><strong>Total Amount Paid by Guest</strong></td><td class="amount-col"><strong>${formatCurrency(guestTotal)}</strong></td></tr>
   </table>
   <p style="font-size: 10px;">* Host service fees are deducted automatically by LUNEST from payouts.</p>

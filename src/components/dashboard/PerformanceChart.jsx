@@ -1,601 +1,368 @@
 /**
- * Performance Chart Component
- * Powered by react-native-chart-kit for cross-platform fidelity (Web, iOS, Android)
- * Shows modern analytics with smooth bezier line curves, bar charts, and responsive tablet scaling.
- * Fully synchronized with live host dashboard data.
+ * Performance & Insights
+ *
+ * One chart card driven by two toggles in a single row above it:
+ *   metric: Bookings | Earnings
+ *   range:  7 days   | 4 years
+ * Each view is one series drawn as bars (counts and money per day/year are
+ * magnitudes over discrete periods). Tap a bar to read its exact value; the
+ * latest period is selected by default. Drawn with react-native-svg so it looks
+ * the same on iOS, Android, web and PWA.
  */
 
 import { useMemo, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
-import { BarChart as RNCBarChart, LineChart as RNCLineChart } from "react-native-chart-kit";
-import Svg, { Path } from "react-native-svg";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Svg, { Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
-// Filter tabs
-const FILTER_TABS = [
-  { id: "all", label: "All Insights" },
+const ACCENT = "#192DFF"; // validated against the white card (dataviz validator: all checks pass)
+const ACCENT_SOFT = "#C9CFFF"; // unselected bars: same hue, lighter, so the selected bar leads
+const INK = "#010135";
+// SVG text defaults to a serif font on web; use the system UI font everywhere so iOS, Android and web match.
+const CHART_FONT = Platform.select({ web: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", default: undefined });
+const MUTED = "#64748B";
+const GRID = "#EEF0F4";
+
+const METRICS = [
   { id: "bookings", label: "Bookings" },
   { id: "earnings", label: "Earnings" },
 ];
+const RANGES = [
+  { id: "week", label: "7 days" },
+  { id: "year", label: "4 years" },
+];
 
-// Trend Up Icon
-const TrendUpIcon = ({ size = 12, color = "#10B981" }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M23 6L13.5 15.5L8.5 10.5L1 18M23 6H17M23 6V12"
-      stroke={color}
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
-// Filter Tab Component
-const FilterTab = ({ tab, isActive, onPress }) => (
-  <Pressable
-    style={[styles.filterTab, isActive && styles.filterTabActive]}
-    onPress={onPress}
-  >
-    <Text
-      style={[styles.filterTabText, isActive && styles.filterTabTextActive]}
-    >
-      {tab.label}
-    </Text>
-  </Pressable>
-);
-
-/**
- * Generate rolling 7-day labels ending on today
- */
-const getRolling7Days = () => {
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const rolling7Days = () => {
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const today = new Date();
-  const result = [];
-  for (let i = 6; i >= 0; i--) {
+  return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    result.push(dayNames[d.getDay()]);
-  }
-  return result;
+    d.setDate(d.getDate() - (6 - i));
+    return names[d.getDay()];
+  });
 };
 
-/**
- * Generate last 4 year labels ending on current year
- */
-const getLast4Years = () => {
-  const currentYear = new Date().getFullYear();
-  const result = [];
-  for (let i = 3; i >= 0; i--) {
-    result.push(String(currentYear - i));
-  }
-  return result;
+const last4Years = () => {
+  const year = new Date().getFullYear();
+  return Array.from({ length: 4 }, (_, i) => String(year - 3 + i));
 };
 
-/**
- * Format currency amounts with smart abbreviation
- */
-const formatNaira = (amount) => {
-  const num = Math.round(Number(amount) || 0);
-  if (num === 0) return "₦0";
-  if (num >= 1000000) return `₦${(num / 1000000).toFixed(1)}M`;
-  if (num >= 1000) return `₦${Math.round(num / 1000)}K`;
-  return `₦${num.toLocaleString()}`;
+const toNumbers = (values, length) => {
+  const list = Array.isArray(values) && values.length > 0 ? values : Array(length).fill(0);
+  return list.map((v) => Math.max(0, Number(v) || 0));
 };
 
-const PerformanceChart = ({
-  bookingsData,
-  earningsData,
-  yearlyBookings,
-  yearlyEarnings,
-  years,
-  days,
-}) => {
-  const { width } = useWindowDimensions();
-  const isTablet = width >= 768;
-  const [selectedFilter, setSelectedFilter] = useState("all");
+const formatMoney = (amount, compact = true) => {
+  const n = Math.round(Number(amount) || 0);
+  if (compact && n >= 1_000_000) return `₦${Number((n / 1_000_000).toFixed(1))}M`;
+  if (compact && n >= 1_000) return `₦${Math.round(n / 1_000)}K`;
+  return `₦${n.toLocaleString()}`;
+};
 
-  const carouselCardWidth = isTablet ? 360 : Math.min(width - 48, 340);
-  const singleCardWidth = isTablet ? Math.min(width - 48, 720) : width - 40;
-  const chartInnerWidth = (cardWidth) => cardWidth - 32;
+const formatCount = (n) => `${Math.round(n)}`;
 
-  // Ensure normalized 7-day arrays for weekly charts
-  const safeBookingsData = useMemo(() => {
-    if (Array.isArray(bookingsData) && bookingsData.length > 0) {
-      return bookingsData.map((v) => Number(v) || 0);
-    }
-    return [0, 0, 0, 0, 0, 0, 0];
-  }, [bookingsData]);
+// A rounded-up axis maximum with 3 even steps (0, ⅓, ⅔, max) so gridlines land on tidy numbers.
+const niceMax = (value) => {
+  if (value <= 0) return 3;
+  const rough = value / 3;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= rough) || rough;
+  return step * 3;
+};
 
-  const safeEarningsData = useMemo(() => {
-    if (Array.isArray(earningsData) && earningsData.length > 0) {
-      return earningsData.map((v) => Number(v) || 0);
-    }
-    return [0, 0, 0, 0, 0, 0, 0];
-  }, [earningsData]);
+// Bar with 4px rounded top corners and a flat base on the baseline.
+const barPath = (x, y, w, h) => {
+  if (h <= 0) return "";
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+};
 
-  // Ensure normalized 4-year arrays for yearly charts
-  const safeYearlyBookings = useMemo(() => {
-    if (Array.isArray(yearlyBookings) && yearlyBookings.length > 0) {
-      return yearlyBookings.map((v) => Number(v) || 0);
-    }
-    return [0, 0, 0, 0];
-  }, [yearlyBookings]);
+const Segmented = ({ options, value, onChange, label }) => (
+  <View style={styles.segmented} accessibilityRole="tablist" accessibilityLabel={label}>
+    {options.map((option) => {
+      const active = option.id === value;
+      return (
+        <Pressable
+          key={option.id}
+          onPress={() => onChange(option.id)}
+          style={[styles.segment, active && styles.segmentActive]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+          hitSlop={6}
+        >
+          <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+        </Pressable>
+      );
+    })}
+  </View>
+);
 
-  const safeYearlyEarnings = useMemo(() => {
-    if (Array.isArray(yearlyEarnings) && yearlyEarnings.length > 0) {
-      return yearlyEarnings.map((v) => Number(v) || 0);
-    }
-    return [0, 0, 0, 0];
-  }, [yearlyEarnings]);
+const PerformanceChart = ({ bookingsData, earningsData, yearlyBookings, yearlyEarnings, years, days }) => {
+  const { width: windowWidth } = useWindowDimensions();
+  const [metric, setMetric] = useState("bookings");
+  const [range, setRange] = useState("week");
+  const [selected, setSelected] = useState(null); // index of the tapped bar; null = latest
+  const [chartWidth, setChartWidth] = useState(Math.min(windowWidth - 72, 680));
 
-  const dayLabels = useMemo(() => {
-    if (Array.isArray(days) && days.length === 7) return days;
-    return getRolling7Days();
-  }, [days]);
+  const series = useMemo(() => {
+    const isWeek = range === "week";
+    const labels = isWeek
+      ? (Array.isArray(days) && days.length === 7 ? days : rolling7Days())
+      : (Array.isArray(years) && years.length === 4 ? years.map(String) : last4Years());
+    const source = metric === "bookings"
+      ? (isWeek ? bookingsData : yearlyBookings)
+      : (isWeek ? earningsData : yearlyEarnings);
+    const values = toNumbers(source, labels.length).slice(0, labels.length);
+    while (values.length < labels.length) values.push(0);
+    return { labels, values };
+  }, [metric, range, bookingsData, earningsData, yearlyBookings, yearlyEarnings, days, years]);
 
-  const yearLabels = useMemo(() => {
-    if (Array.isArray(years) && years.length === 4) return years;
-    return getLast4Years();
-  }, [years]);
+  const format = metric === "earnings" ? formatMoney : formatCount;
+  const total = series.values.reduce((a, b) => a + b, 0);
+  const activeIndex = selected ?? series.values.length - 1;
+  const activeValue = series.values[activeIndex] ?? 0;
+  const hasData = total > 0;
 
-  // Totals tallying directly with the plotted chart values
-  const totalBookings = useMemo(() => {
-    return safeBookingsData.reduce((a, b) => a + b, 0);
-  }, [safeBookingsData]);
+  // Geometry
+  const height = 180;
+  const axisWidth = 44; // y labels on the left
+  const top = 26; // room for the selected value label
+  const bottom = 24; // x labels
+  const plotW = Math.max(120, chartWidth - axisWidth);
+  const plotH = height - top - bottom;
+  const max = niceMax(Math.max(...series.values, 0));
+  const slot = plotW / series.values.length;
+  const barW = Math.min(range === "week" ? 26 : 44, slot * 0.56);
+  const y = (v) => top + plotH - (v / max) * plotH;
+  const ticks = [0, max / 3, (2 * max) / 3, max];
 
-  const totalEarnings = useMemo(() => {
-    return safeEarningsData.reduce((a, b) => a + b, 0);
-  }, [safeEarningsData]);
+  const changeMetric = (id) => { setMetric(id); setSelected(null); };
+  const changeRange = (id) => { setRange(id); setSelected(null); };
 
-  const total4YrEarnings = useMemo(() => {
-    return safeYearlyEarnings.reduce((a, b) => a + b, 0);
-  }, [safeYearlyEarnings]);
-
-  // Earnings Chart Scaling & Formatting
-  const maxWeeklyEarning = useMemo(() => {
-    return Math.max(...safeEarningsData, 0);
-  }, [safeEarningsData]);
-
-  const isWeeklyMillions = maxWeeklyEarning >= 1000000;
-  const isWeeklyThousands = maxWeeklyEarning >= 1000 && !isWeeklyMillions;
-
-  const scaledEarningsData = useMemo(() => {
-    if (isWeeklyMillions) {
-      return safeEarningsData.map((v) => Number((v / 1000000).toFixed(2)));
-    }
-    if (isWeeklyThousands) {
-      return safeEarningsData.map((v) => Number((v / 1000).toFixed(1)));
-    }
-    return safeEarningsData;
-  }, [safeEarningsData, isWeeklyMillions, isWeeklyThousands]);
-
-  const earningsYLabel = (val) => {
-    const num = Number(val) || 0;
-    if (isWeeklyMillions) return `₦${num.toFixed(1)}M`;
-    if (isWeeklyThousands) return `₦${Math.round(num)}K`;
-    return `₦${Math.round(num)}`;
-  };
-
-  // Yearly Bar Chart Scaling & Formatting
-  const maxYearlyEarning = useMemo(() => {
-    return Math.max(...safeYearlyEarnings, 0);
-  }, [safeYearlyEarnings]);
-
-  const isYearlyMillions = maxYearlyEarning >= 1000000;
-  const isYearlyThousands = maxYearlyEarning >= 1000 && !isYearlyMillions;
-
-  const scaledYearlyEarnings = useMemo(() => {
-    if (isYearlyMillions) {
-      return safeYearlyEarnings.map((v) => Number((v / 1000000).toFixed(2)));
-    }
-    if (isYearlyThousands) {
-      return safeYearlyEarnings.map((v) => Number((v / 1000).toFixed(1)));
-    }
-    return safeYearlyEarnings;
-  }, [safeYearlyEarnings, isYearlyMillions, isYearlyThousands]);
-
-  const yearlyYLabel = (val) => {
-    const num = Number(val) || 0;
-    if (isYearlyMillions) return `₦${num.toFixed(1)}M`;
-    if (isYearlyThousands) return `₦${Math.round(num)}K`;
-    return `₦${Math.round(num)}`;
-  };
-
-  // Trend badge calculation (first half of 7-day vs second half)
-  const earningsTrendBadge = useMemo(() => {
-    const firstHalf = safeEarningsData.slice(0, 3).reduce((a, b) => a + b, 0);
-    const secondHalf = safeEarningsData.slice(4).reduce((a, b) => a + b, 0);
-    if (firstHalf === 0 && secondHalf === 0) return "Live";
-    if (firstHalf === 0 && secondHalf > 0) return "+100% Growth";
-    const pct = Math.round(((secondHalf - firstHalf) / (firstHalf || 1)) * 100);
-    return `${pct >= 0 ? "+" : ""}${pct}% Growth`;
-  }, [safeEarningsData]);
-
-  // Common chart configuration for Bookings (Lunest Blue)
-  const bookingsChartConfig = {
-    backgroundColor: "#FFFFFF",
-    backgroundGradientFrom: "#FFFFFF",
-    backgroundGradientTo: "#FFFFFF",
-    decimalPlaces: 0,
-    color: (opacity = 1) => `rgba(25, 45, 255, ${opacity})`,
-    labelColor: (opacity = 1) => `rgba(100, 116, 139, ${opacity})`,
-    style: {
-      borderRadius: 16,
-    },
-    propsForDots: {
-      r: "4.5",
-      strokeWidth: "2",
-      stroke: "#192DFF",
-      fill: "#FFFFFF",
-    },
-    propsForBackgroundLines: {
-      strokeDasharray: "4, 4",
-      stroke: "#F1F5F9",
-    },
-  };
-
-  // Common chart configuration for Earnings (Violet)
-  const earningsChartConfig = {
-    backgroundColor: "#FFFFFF",
-    backgroundGradientFrom: "#FFFFFF",
-    backgroundGradientTo: "#FFFFFF",
-    decimalPlaces: 0,
-    color: (opacity = 1) => `rgba(124, 58, 237, ${opacity})`,
-    labelColor: (opacity = 1) => `rgba(100, 116, 139, ${opacity})`,
-    style: {
-      borderRadius: 16,
-    },
-    propsForDots: {
-      r: "4.5",
-      strokeWidth: "2",
-      stroke: "#7C3AED",
-      fill: "#FFFFFF",
-    },
-    propsForBackgroundLines: {
-      strokeDasharray: "4, 4",
-      stroke: "#F1F5F9",
-    },
-  };
-
-  // Yearly Bar Chart Config (Navy)
-  const yearlyChartConfig = {
-    backgroundColor: "#FFFFFF",
-    backgroundGradientFrom: "#FFFFFF",
-    backgroundGradientTo: "#FFFFFF",
-    decimalPlaces: isYearlyMillions ? 1 : 0,
-    color: (opacity = 1) => `rgba(1, 1, 53, ${opacity})`,
-    labelColor: (opacity = 1) => `rgba(100, 116, 139, ${opacity})`,
-    barPercentage: 0.6,
-    style: {
-      borderRadius: 16,
-    },
-    propsForBackgroundLines: {
-      strokeDasharray: "4, 4",
-      stroke: "#F1F5F9",
-    },
-  };
-
-  const renderSingleBookingsChart = (cardW) => (
-    <View style={[styles.chartCard, { width: cardW }]}>
-      <View style={styles.chartHeader}>
-        <View style={styles.chartTitleContainer}>
-          <Text style={styles.chartSubtitle}>Weekly Reservations</Text>
-          <View style={styles.titleRow}>
-            <Text style={styles.chartTitle}>Bookings Trend</Text>
-            <View style={[styles.badge, { backgroundColor: "#EEF2FF" }]}>
-              <TrendUpIcon size={10} color="#192DFF" />
-              <Text style={[styles.badgeText, { color: "#192DFF" }]}>Active</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.totalBadge}>
-          <Text style={styles.totalLabel}>7-Day Total</Text>
-          <Text style={[styles.totalAmount, { color: "#192DFF" }]}>
-            {totalBookings} {totalBookings === 1 ? "stay" : "stays"}
-          </Text>
-        </View>
-      </View>
-
-      <RNCLineChart
-        data={{
-          labels: dayLabels,
-          datasets: [{ data: safeBookingsData }],
-        }}
-        width={chartInnerWidth(cardW)}
-        height={160}
-        chartConfig={bookingsChartConfig}
-        bezier
-        fromZero
-        segments={4}
-        style={styles.rncChart}
-        withInnerLines
-        withOuterLines={false}
-        withVerticalLines={false}
-      />
-    </View>
-  );
-
-  const renderSingleEarningsChart = (cardW) => (
-    <View style={[styles.chartCard, { width: cardW }]}>
-      <View style={styles.chartHeader}>
-        <View style={styles.chartTitleContainer}>
-          <Text style={styles.chartSubtitle}>
-            Weekly Net Revenue {isWeeklyMillions ? "(Millions ₦)" : isWeeklyThousands ? "(Thousands ₦)" : "(₦)"}
-          </Text>
-          <View style={styles.titleRow}>
-            <Text style={styles.chartTitle}>Earnings Growth</Text>
-            <View style={[styles.badge, { backgroundColor: "#F5F3FF" }]}>
-              <TrendUpIcon size={10} color="#7C3AED" />
-              <Text style={[styles.badgeText, { color: "#7C3AED" }]}>{earningsTrendBadge}</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.totalBadge}>
-          <Text style={styles.totalLabel}>7-Day Total</Text>
-          <Text style={[styles.totalAmount, { color: "#7C3AED" }]}>
-            {formatNaira(totalEarnings)}
-          </Text>
-        </View>
-      </View>
-
-      <RNCLineChart
-        data={{
-          labels: dayLabels,
-          datasets: [{ data: scaledEarningsData }],
-        }}
-        width={chartInnerWidth(cardW)}
-        height={160}
-        formatYLabel={earningsYLabel}
-        chartConfig={earningsChartConfig}
-        bezier
-        fromZero
-        segments={4}
-        style={styles.rncChart}
-        withInnerLines
-        withOuterLines={false}
-        withVerticalLines={false}
-      />
-    </View>
-  );
-
-  const renderYearlyBarChart = (cardW) => (
-    <View style={[styles.chartCard, { width: cardW }]}>
-      <View style={styles.chartHeader}>
-        <View style={styles.chartTitleContainer}>
-          <Text style={styles.chartSubtitle}>
-            Annual Growth {isYearlyMillions ? "(Millions ₦)" : isYearlyThousands ? "(Thousands ₦)" : "(₦)"}
-          </Text>
-          <Text style={styles.chartTitle}>Yearly Revenue</Text>
-        </View>
-        <View style={styles.totalBadge}>
-          <Text style={styles.totalLabel}>4-Yr Total</Text>
-          <Text style={[styles.totalAmount, { color: "#010135" }]}>
-            {formatNaira(total4YrEarnings)}
-          </Text>
-        </View>
-      </View>
-
-      <RNCBarChart
-        data={{
-          labels: yearLabels,
-          datasets: [{ data: scaledYearlyEarnings }],
-        }}
-        width={chartInnerWidth(cardW)}
-        height={160}
-        formatYLabel={yearlyYLabel}
-        chartConfig={yearlyChartConfig}
-        style={styles.rncChart}
-        withInnerLines
-        showValuesOnTopOfBars={maxYearlyEarning > 0}
-        fromZero
-      />
-    </View>
-  );
-
-  const renderCharts = () => {
-    switch (selectedFilter) {
-      case "bookings":
-        return renderSingleBookingsChart(singleCardWidth);
-      case "earnings":
-        return renderSingleEarningsChart(singleCardWidth);
-      case "all":
-      default:
-        return (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.chartsScroll,
-              isTablet && { paddingHorizontal: 24, gap: 16 },
-            ]}
-          >
-            {renderSingleBookingsChart(carouselCardWidth)}
-            {renderSingleEarningsChart(carouselCardWidth)}
-            {renderYearlyBarChart(carouselCardWidth)}
-          </ScrollView>
-        );
-    }
-  };
+  const totalLabel = range === "week" ? "Last 7 days" : `${series.labels[0]}–${series.labels[series.labels.length - 1]}`;
+  const unit = metric === "bookings" ? (total === 1 ? "booking" : "bookings") : "earned";
 
   return (
-    <View style={[styles.container, isTablet && styles.containerTablet]}>
+    <View style={styles.container}>
       <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.sectionTitle}>Performance & Insights</Text>
-          <Text style={styles.sectionSubtitle}>Real-time analytics and booking curves</Text>
-        </View>
-        <View style={styles.filterTabs}>
-          {FILTER_TABS.map((tab) => (
-            <FilterTab
-              key={tab.id}
-              tab={tab}
-              isActive={selectedFilter === tab.id}
-              onPress={() => setSelectedFilter(tab.id)}
-            />
-          ))}
-        </View>
+        <Text style={styles.sectionTitle}>Performance & Insights</Text>
       </View>
 
-      {selectedFilter === "all" ? (
-        renderCharts()
-      ) : (
-        <View style={styles.singleChartContainer}>{renderCharts()}</View>
-      )}
+      {/* Filters: one row above the chart */}
+      <View style={styles.filterRow}>
+        <Segmented label="Metric" options={METRICS} value={metric} onChange={changeMetric} />
+        <Segmented label="Time range" options={RANGES} value={range} onChange={changeRange} />
+      </View>
+
+      <View style={styles.card}>
+        {/* Headline: total for the range, then the tapped period */}
+        <View style={styles.summaryRow}>
+          <View>
+            <Text style={styles.summaryLabel}>{totalLabel}</Text>
+            <Text style={styles.summaryValue}>
+              {metric === "earnings" ? formatMoney(total, false) : formatCount(total)}
+              {metric === "bookings" ? <Text style={styles.summaryUnit}> {unit}</Text> : null}
+            </Text>
+          </View>
+          <View style={styles.selectedBox}>
+            <Text style={styles.summaryLabel}>{series.labels[activeIndex]}</Text>
+            <Text style={styles.selectedValue}>
+              {metric === "earnings" ? formatMoney(activeValue, false) : `${formatCount(activeValue)} ${activeValue === 1 ? "booking" : "bookings"}`}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={styles.plot}
+          onLayout={(e) => setChartWidth(Math.max(160, e.nativeEvent.layout.width))}
+          accessibilityRole="image"
+          accessibilityLabel={`${metric === "bookings" ? "Bookings" : "Earnings"}, ${totalLabel}: ${series.labels
+            .map((label, i) => `${label} ${format(series.values[i])}`)
+            .join(", ")}`}
+        >
+          <Svg width={chartWidth} height={height}>
+            {/* Recessive grid + y labels (one axis only) */}
+            {ticks.map((t, i) => (
+              <Line key={`g${i}`} x1={axisWidth} x2={chartWidth} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+            ))}
+            {ticks.map((t, i) => (
+              <SvgText fontFamily={CHART_FONT} key={`t${i}`} x={axisWidth - 8} y={y(t) + 4} fontSize={10} fill={MUTED} textAnchor="end">
+                {format(t)}
+              </SvgText>
+            ))}
+
+            {series.values.map((v, i) => {
+              const cx = axisWidth + slot * i + slot / 2;
+              const x = cx - barW / 2;
+              const barTop = y(v);
+              const isActive = i === activeIndex;
+              return (
+                <Path
+                  key={`b${i}`}
+                  d={barPath(x, barTop, barW, top + plotH - barTop)}
+                  fill={isActive ? ACCENT : ACCENT_SOFT}
+                />
+              );
+            })}
+
+            {/* Value label only on the selected bar (never a number on every bar) */}
+            {hasData && series.values[activeIndex] > 0 && (
+              <SvgText fontFamily={CHART_FONT}
+                x={axisWidth + slot * activeIndex + slot / 2}
+                y={y(series.values[activeIndex]) - 7}
+                fontSize={11}
+                fontWeight="700"
+                fill={INK}
+                textAnchor="middle"
+              >
+                {format(series.values[activeIndex])}
+              </SvgText>
+            )}
+
+            {series.labels.map((label, i) => (
+              <SvgText fontFamily={CHART_FONT}
+                key={`x${i}`}
+                x={axisWidth + slot * i + slot / 2}
+                y={height - 6}
+                fontSize={11}
+                fontWeight={i === activeIndex ? "700" : "400"}
+                fill={i === activeIndex ? INK : MUTED}
+                textAnchor="middle"
+              >
+                {label}
+              </SvgText>
+            ))}
+
+            {/* Tap targets: the whole column, bigger than the bar */}
+            {series.values.map((_, i) => (
+              <Rect
+                key={`h${i}`}
+                x={axisWidth + slot * i}
+                y={0}
+                width={slot}
+                height={height}
+                fill="transparent"
+                onPress={() => setSelected(i)}
+              />
+            ))}
+          </Svg>
+
+          {!hasData && (
+            <View style={styles.emptyOverlay} pointerEvents="none">
+              <Text style={styles.emptyText}>
+                No {metric === "bookings" ? "bookings" : "earnings"} {range === "week" ? "in the last 7 days" : "yet"}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    gap: 16,
-  },
-  containerTablet: {
+    gap: 12,
+    paddingHorizontal: 20,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: 760,
     alignSelf: "center",
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
-    flexWrap: "wrap",
-    gap: 10,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#010135",
+    color: INK,
     letterSpacing: -0.2,
   },
-  sectionSubtitle: {
-    fontSize: 12,
-    color: "#64748B",
-    marginTop: 2,
+  filterRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
   },
-  filterTabs: {
+  segmented: {
     flexDirection: "row",
     backgroundColor: "#F1F5F9",
     borderRadius: 10,
     padding: 3,
-    gap: 4,
+    gap: 2,
   },
-  filterTab: {
+  segment: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 8,
   },
-  filterTabActive: {
-    backgroundColor: "#010135",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
+  segmentActive: {
+    backgroundColor: "#FFFFFF",
+    boxShadow: "0px 1px 3px rgba(16, 24, 40, 0.12)",
   },
-  filterTabText: {
+  segmentText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#64748B",
+    color: MUTED,
   },
-  filterTabTextActive: {
-    color: "#FFFFFF",
+  segmentTextActive: {
+    color: INK,
   },
-  singleChartContainer: {
-    paddingHorizontal: 20,
-    alignItems: "center",
-  },
-  chartsScroll: {
-    paddingHorizontal: 20,
-    gap: 14,
-  },
-  chartCard: {
+  card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 20,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
     borderColor: "#F1F5F9",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#0F172A",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 14,
-      },
-      android: {
-        elevation: 3,
-      },
-    }),
+    boxShadow: "0px 2px 10px rgba(16, 24, 40, 0.06)",
+    gap: 12,
   },
-  chartHeader: {
+  summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 8,
   },
-  chartTitleContainer: {
-    gap: 2,
-  },
-  chartSubtitle: {
+  summaryLabel: {
     fontSize: 11,
     fontWeight: "500",
-    color: "#94A3B8",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    color: MUTED,
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  summaryValue: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: INK,
+    marginTop: 2,
   },
-  chartTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#010135",
+  summaryUnit: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: MUTED,
   },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 10,
-    gap: 3,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  totalBadge: {
+  selectedBox: {
     alignItems: "flex-end",
   },
-  totalLabel: {
-    fontSize: 10,
-    color: "#94A3B8",
-    fontWeight: "500",
+  selectedValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: INK,
+    marginTop: 2,
   },
-  totalAmount: {
-    fontSize: 15,
-    fontWeight: "800",
-    marginTop: 1,
+  plot: {
+    width: "100%",
   },
-  rncChart: {
-    marginVertical: 4,
-    borderRadius: 16,
-    paddingRight: 36,
+  emptyOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyText: {
+    fontSize: 12,
+    color: MUTED,
+    backgroundColor: "rgba(255,255,255,0.9)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
 });
 

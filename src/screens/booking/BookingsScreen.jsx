@@ -6,15 +6,17 @@
  * ENHANCED: Supports highlighting specific bookings from notifications
  */
 
-import { useFocusEffect } from "@react-navigation/native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
     Alert,
     AppState,
+    Platform,
+    Pressable,
     RefreshControl,
     ScrollView,
     StyleSheet,
+    Text,
     useWindowDimensions,
     View
 } from "react-native";
@@ -61,9 +63,6 @@ const BookingsScreen = () => {
   const [actionType, setActionType] = useState(BOOKING_ACTION.CANCEL);
   const [actionBooking, setActionBooking] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
-
-  // API state for user's own bookings
-  const [error, setError] = useState(null);
 
   // Highlighting state for notifications
   const [highlightedBookingId, setHighlightedBookingId] = useState(
@@ -142,11 +141,10 @@ const BookingsScreen = () => {
    * Returns the formatted bookings array.
    */
   async function fetchBookingsRaw() {
-    setError(null);
     console.log("📋 [GuestBookings] Fetching guest-specific bookings...");
 
     const baseURL = await configService.getBaseURL();
-    const result = await bookingService.fetchGuestBookings();
+    const result = await bookingService.fetchGuestBookings({}, { silent: true });
 
     if (result.success) {
       console.log(
@@ -248,18 +246,14 @@ const BookingsScreen = () => {
       );
       return formattedBookings;
     } else {
-      console.warn(
-        "⚠️ [GuestBookings] Failed to fetch bookings:",
-        result.message,
-      );
-      setError(result.message || "Failed to load bookings");
-      return [];
+      throw new Error(result.message || "Failed to load bookings");
     }
   }
 
   // ── Cached bookings (stale-while-revalidate) ──
   const {
     data: bookings,
+    error: bookingsError,
     loading,
     refreshing,
     onRefresh: onCachedRefresh,
@@ -345,19 +339,27 @@ const BookingsScreen = () => {
       const handleVisible = () => {
         if (document.visibilityState === "visible") mutateBookings();
       };
-      if (typeof document !== "undefined") {
+      const hasWebDocumentEvents =
+        Platform.OS === "web" &&
+        typeof document !== "undefined" &&
+        typeof document.addEventListener === "function";
+      const hasWebWindowEvents =
+        Platform.OS === "web" &&
+        typeof window !== "undefined" &&
+        typeof window.addEventListener === "function";
+      if (hasWebDocumentEvents) {
         document.addEventListener("visibilitychange", handleVisible);
       }
-      if (typeof window !== "undefined") {
+      if (hasWebWindowEvents) {
         window.addEventListener("focus", mutateBookings);
       }
       return () => {
         clearInterval(refreshTimer);
         appStateSubscription.remove();
-        if (typeof document !== "undefined") {
+        if (hasWebDocumentEvents) {
           document.removeEventListener("visibilitychange", handleVisible);
         }
-        if (typeof window !== "undefined") {
+        if (hasWebWindowEvents) {
           window.removeEventListener("focus", mutateBookings);
         }
       };
@@ -707,6 +709,16 @@ const BookingsScreen = () => {
           />
         }
       >
+        {bookingsError && (
+          <View accessibilityRole="alert" style={{ paddingVertical: 12 }}>
+            <Text style={{ color: "#9F1239", marginBottom: 8 }}>
+              {bookings ? "Could not refresh bookings. Showing the last available data." : "Could not load bookings. Please try again."}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={onCachedRefresh}>
+              <Text style={{ color: "#192DFF", fontWeight: "600" }}>Try again</Text>
+            </Pressable>
+          </View>
+        )}
         {filteredBookings.length > 0 ? (
           filteredBookings.map((booking, index) => (
             <View 
@@ -722,14 +734,14 @@ const BookingsScreen = () => {
               />
             </View>
           ))
-        ) : (
+        ) : !bookingsError ? (
           <View style={isTablet ? styles.containerTablet : undefined}>
             <EmptyBookingState 
               type={activeTab}
               onAction={() => router.push("/")}
             />
           </View>
-        )}
+        ) : null}
         {/* Bottom spacing for nav bar */}
         <View style={styles.bottomSpacer} />
       </ScrollView>

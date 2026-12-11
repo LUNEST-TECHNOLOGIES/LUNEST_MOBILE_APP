@@ -7,14 +7,13 @@
  * using the /my-bookings endpoint which filters by host's listings on the backend.
  */
 
-import { useFocusEffect } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   AppState,
   ActivityIndicator,
+  Platform,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +21,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import ToastNotification, {
   TOAST_TYPE,
@@ -410,10 +410,10 @@ const HostBookingsScreen = () => {
               const hostSubtotal = rentFee + serviceFee;
               const hostFee = breakdown?.hostFee !== undefined && Number(breakdown.hostFee) > 0
                 ? Number(breakdown.hostFee)
-                : (hostSubtotal > 0 ? Number(Math.max(0.01, hostSubtotal * 0.03).toFixed(2)) : 0);
+                : (hostSubtotal > 0 ? Math.max(0.01, Math.round((hostSubtotal * 0.03 + Number.EPSILON) * 100) / 100) : 0);
               const hostVat = breakdown?.hostVat !== undefined && Number(breakdown.hostVat) > 0
                 ? Number(breakdown.hostVat)
-                : (hostFee > 0 ? Number(Math.max(0.01, hostFee * 0.075).toFixed(2)) : 0);
+                : (hostFee > 0 ? Math.max(0.01, Math.round((hostFee * 0.075 + Number.EPSILON) * 100) / 100) : 0);
               const totalHostDeduction = Number((hostFee + hostVat).toFixed(2));
               const baseHostEarnings = Number(Math.max(0, hostSubtotal - totalHostDeduction).toFixed(2));
 
@@ -535,21 +535,30 @@ const HostBookingsScreen = () => {
         fetchBookingsRef.current?.();
       };
       checkAuthAndFetch();
-      const refreshTimer = setInterval(() => fetchBookingsRef.current?.(false), 10000);
+      // Quiet background refresh while the screen is open (skipped when the app is backgrounded).
+      const refreshTimer = setInterval(() => {
+        if (AppState.currentState === "active") fetchBookingsRef.current?.(false);
+      }, 30000);
       const appStateSubscription = AppState.addEventListener("change", (state) => {
         if (state === "active") fetchBookingsRef.current?.(false);
       });
       const handleVisible = () => {
         if (document.visibilityState === "visible") fetchBookingsRef.current?.(false);
       };
-      if (typeof document !== "undefined") document.addEventListener("visibilitychange", handleVisible);
-      if (typeof window !== "undefined") window.addEventListener("focus", handleVisible);
+      // React Native defines `window` but not `addEventListener`, so these listeners are web-only.
+      const isWeb = Platform.OS === "web" && typeof document !== "undefined" && typeof window?.addEventListener === "function";
+      if (isWeb) {
+        document.addEventListener("visibilitychange", handleVisible);
+        window.addEventListener("focus", handleVisible);
+      }
       return () => {
         active = false;
         clearInterval(refreshTimer);
         appStateSubscription.remove();
-        if (typeof document !== "undefined") document.removeEventListener("visibilitychange", handleVisible);
-        if (typeof window !== "undefined") window.removeEventListener("focus", handleVisible);
+        if (isWeb) {
+          document.removeEventListener("visibilitychange", handleVisible);
+          window.removeEventListener("focus", handleVisible);
+        }
       };
     }, []),
   );

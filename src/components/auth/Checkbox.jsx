@@ -12,11 +12,14 @@ import Svg, { Path } from 'react-native-svg';
  * @param {object} labelStyle - Optional styles for label text
  * @returns {JSX.Element} Checkbox component
  */
-const Checkbox = ({ checked, onPress, label, checkboxStyle, labelStyle }) => (
+const Checkbox = ({ checked, onPress, label, checkboxStyle, labelStyle, accessibilityLabel }) => (
   <TouchableOpacity 
     style={[styles.checkboxContainer, checkboxStyle]} 
     onPress={onPress}
     activeOpacity={0.7}
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked: !!checked }}
+    accessibilityLabel={accessibilityLabel || (typeof label === 'string' ? label : undefined)}
   >
     <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
       {checked && (

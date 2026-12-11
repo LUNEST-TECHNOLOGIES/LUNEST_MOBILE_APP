@@ -28,6 +28,14 @@ export const DEMO_TERMS = {
       {
         title: "5. User Responsibilities & Account Security",
         content: "You are solely responsible for maintaining the confidentiality and physical security of your account, device passcodes, and any credentials or passwords saved in web browsers or device keychains. All actions executed through your authenticated account are deemed authorized by you."
+      },
+      {
+        title: "6. Disclaimer of Warranties & Limitation of Liability",
+        content: "THE LUNEST PLATFORM, MOBILE APPLICATION, AND ALL SERVICES ARE PROVIDED ON AN \"AS IS\" AND \"AS AVAILABLE\" BASIS WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR UNINTERRUPTED UPTIME. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, LUNEST TECHNOLOGIES SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, LOSS OF PROFITS, LOSS OF DATA, OR LOSS OF BUSINESS, AND OUR TOTAL AGGREGATE LIABILITY FOR ANY CLAIM SHALL NOT EXCEED THE PLATFORM FEES ACTUALLY PAID BY YOU TO LUNEST IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM. SOME JURISDICTIONS DO NOT ALLOW CERTAIN EXCLUSIONS OR LIMITATIONS, SO PORTIONS OF THIS SECTION MAY NOT APPLY TO YOU WHERE PROHIBITED BY STATUTORY CONSUMER LAW."
+      },
+      {
+        title: "7. Governing Law & Copyright (DMCA)",
+        content: "These Terms are governed by the laws of the Federal Republic of Nigeria (except where mandatory consumer laws in your jurisdiction apply). To report copyright infringement or unauthorized listings, contact legal@lunest.app."
       }
     ]
   },

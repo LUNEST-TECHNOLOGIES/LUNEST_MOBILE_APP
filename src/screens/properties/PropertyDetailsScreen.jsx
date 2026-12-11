@@ -70,22 +70,12 @@ import { getAmenityIcon } from "../../utils/amenityIcons";
 import { formatAmenityLabel } from "../../utils/amenityUtils";
 import { formatCurrency } from "../../utils/currency";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
+import { orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 import ShieldTickIcon from "../../assets/icons/shield-tick.svg";
 import StarIcon from "../../assets/icons/star.svg";
 import ArrowLeftIcon from "../../assets/icons/arrow-left.svg";
+import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
 import CircleInfo2Icon from "../../assets/icons/circle-info2.svg";
-
-// House rules ID to label mapping (aligned with availability.jsx HOUSE_RULES)
-const HOUSE_RULES_MAP = {
-  no_smoking: "No Smoking",
-  no_pets: "No Pets",
-  no_parties: "No Parties",
-  quiet_hours: "Quiet Hours",
-  no_unregistered: "No Unregistered Guests",
-  no_shoes: "No Shoes Inside",
-  no_cooking: "No Cooking",
-  recycling: "Recycling Required",
-};
 
 /**
  * Formats a string to Title Case.
@@ -142,97 +132,6 @@ const formatReviewDate = (dateString) => {
     hour12: true,
   });
   return `${datePart} at ${timePart}`;
-};
-
-// Helper function to convert house rule IDs to readable labels
-const convertHouseRulesToLabels = (rules) => {
-  if (!rules || rules === "0" || rules === 0) return [];
-
-  if (typeof rules === "object" && !Array.isArray(rules)) {
-    // Handle object format: { no_smoking: true, no_pets: false, ... }
-    return Object.entries(rules)
-      .filter(([_, enabled]) => enabled)
-      .map(([ruleId, _]) => {
-        if (!ruleId || ruleId === null || ruleId === undefined) return null;
-        const stringId = String(ruleId);
-        return HOUSE_RULES_MAP[stringId] || toTitleCase(stringId);
-      })
-      .filter(Boolean);
-  }
-
-  if (typeof rules === "string") {
-    // Check if it's a JSON string
-    try {
-      const parsed = JSON.parse(rules);
-      if (typeof parsed === "object") {
-        return convertHouseRulesToLabels(parsed);
-      }
-      if (Array.isArray(parsed)) {
-        return convertHouseRulesToLabels(parsed);
-      }
-      // If it's a plain string, return as is (ignore "0")
-      return rules === "0" ? [] : [rules];
-    } catch {
-      // Not JSON, check for comma-separated or newline-separated
-      if (rules.includes(",")) {
-        const splitRules = rules
-          .split(",")
-          .map((rule) => rule.trim())
-          .filter((rule) => rule && rule !== "0");
-        // Check if these are numeric indices (0,1,2,3...)
-        if (splitRules.every((rule) => /^\d+$/.test(rule))) {
-          const ruleIds = Object.keys(HOUSE_RULES_MAP);
-          return splitRules
-            .map((indexStr) => {
-              const index = parseInt(indexStr);
-              if (ruleIds[index]) {
-                return HOUSE_RULES_MAP[ruleIds[index]];
-              }
-              return null; // Ignore invalid indices
-            })
-            .filter(Boolean);
-        }
-        return splitRules.map(toTitleCase);
-      }
-      return rules === "0"
-        ? []
-        : rules
-          .split("\n")
-          .map(toTitleCase)
-          .filter((rule) => rule.trim() && rule !== "0");
-    }
-  }
-
-  if (Array.isArray(rules)) {
-    return rules
-      .map((rule) => {
-        // Handle null/undefined
-        if (rule === null || rule === undefined) return null;
-
-        const stringRule = String(rule);
-
-        // If it's a number or numeric string (0,1,2,3...), map to rule by index
-        if (typeof rule === "number" || /^\d+$/.test(stringRule)) {
-          const ruleIds = Object.keys(HOUSE_RULES_MAP);
-          const index = parseInt(rule);
-          if (ruleIds[index]) {
-            return HOUSE_RULES_MAP[ruleIds[index]];
-          }
-          return null; // Ignore "0" or invalid indices
-        }
-
-        // Try to map by rule ID
-        if (HOUSE_RULES_MAP[stringRule]) {
-          return HOUSE_RULES_MAP[stringRule];
-        }
-
-        // Fallback: Title Case the string
-        return toTitleCase(stringRule);
-      })
-      .filter(Boolean);
-  }
-
-  return [String(rules)];
 };
 
 // Helper function to extract and format amenity value
@@ -372,7 +271,8 @@ const PropertyDetailsScreen = () => {
   // Helper function to convert image URLs to full URLs
   const convertImageUrl = (image) => {
     if (!image) return null;
-    let path = typeof image === "object" ? image.url || image.uri : image;
+    const path = toMediaUrl(image, baseURL || configService.getBaseURLSync());
+    if (!path) return null;
     // Use the state-populated baseURL if available, otherwise fallback to sync
     const urlToUse = baseURL || configService.getBaseURLSync();
 
@@ -603,9 +503,8 @@ const PropertyDetailsScreen = () => {
         setIsPostingReview(false);
 
         // Refresh listing data to show new rating/review
-        queryClient.invalidateQueries(["listing", listingId]);
-        queryClient.invalidateQueries(["listings"]); // Invalidate the home screen list
-        handleRefresh(); // Force local refetch
+        queryClient.invalidateQueries({ queryKey: ["exploreListings"] });
+        handleRefresh();
       } else {
         showToast(result.message || "Failed to post review", TOAST_TYPE.ERROR);
         setIsPostingReview(false);
@@ -717,22 +616,18 @@ const PropertyDetailsScreen = () => {
       ];
     }
 
-    // Robust image field detection
-    const rawImages = listing.propertyImages || listing.images || listing.photos || (listing.image ? [listing.image] : []);
-
-    const processedImages = Array.isArray(rawImages)
-      ? rawImages
-        .map((img) => {
-          try {
-            if (!img) return null;
-            const url = convertImageUrl(img);
-            return url ? { uri: url, type: "image" } : null;
-          } catch (err) {
-            return null;
-          }
-        })
-        .filter(Boolean)
-      : [];
+    const ordered = orderListingMedia(listing);
+    const processedImages = ordered.images
+      .map((img) => {
+        try {
+          if (!img) return null;
+          const url = convertImageUrl(img);
+          return url ? { uri: url, type: "image" } : null;
+        } catch (err) {
+          return null;
+        }
+      })
+      .filter(Boolean);
 
     return processedImages.length > 0 ? processedImages : [
       {
@@ -745,20 +640,21 @@ const PropertyDetailsScreen = () => {
 
   const propertyVideos = useMemo(() => {
     if (!listing) return [];
-    const rawVids = listing?.propertyVideos || listing?.videos || (listing?.video ? [listing.video] : []);
+    const rawVids = orderListingMedia(listing).videos;
     return (Array.isArray(rawVids) ? rawVids : [rawVids])
       .map((v) => {
-        let url = typeof v === "string" ? v : v?.url || v?.uri;
-        url = convertImageUrl(url);
+        const url = convertImageUrl(v);
         return url ? { uri: url, type: "video" } : null;
       })
       .filter(Boolean);
   }, [listing, baseURL]);
 
-  const propertyMedia = useMemo(
-    () => [...propertyVideos, ...propertyImages],
-    [propertyImages, propertyVideos],
-  );
+  const propertyMedia = useMemo(() => {
+    const coverPhotos = propertyImages.filter((img) => img?.uri);
+    if (coverPhotos.length > 0) return [...coverPhotos, ...propertyVideos];
+    if (propertyVideos.length > 0) return propertyVideos;
+    return propertyImages;
+  }, [propertyImages, propertyVideos]);
 
   const propertyData = useMemo(() => {
     if (!listing) {
@@ -769,6 +665,7 @@ const PropertyDetailsScreen = () => {
         amenities: [],
         features: [],
         regulations: [],
+        additionalRules: [],
         landmarks: [],
         host: {
           name: "Host",
@@ -795,9 +692,12 @@ const PropertyDetailsScreen = () => {
         const city = (listing.city || listing.propertyLocation?.city || "").trim();
         const state = (listing.state || listing.propertyLocation?.state || "").trim();
         const country = (listing.country || listing.propertyLocation?.country || "Nigeria").trim();
+        const lga = String(listing.lga || listing.propertyLocation?.lga || listing.localGovernment || "").trim();
 
+        // LGA, City, State, Country, e.g. "Kuje, Abuja, FCT, Nigeria". Skip repeats.
         const parts = [];
-        if (city) parts.push(city);
+        if (lga) parts.push(lga);
+        if (city && !parts.some((p) => p.toLowerCase() === city.toLowerCase())) parts.push(city);
         if (state && !parts.some((p) => p.toLowerCase() === state.toLowerCase())) parts.push(state);
         if (country && !parts.some((p) => p.toLowerCase() === country.toLowerCase())) parts.push(country);
 
@@ -903,23 +803,10 @@ const PropertyDetailsScreen = () => {
         ? listing.amenities
         : []
       ).map(formatAmenity),
-      additionalRules: Array.isArray(listing?.additionalRules) ? listing.additionalRules.join("\n") : listing?.additionalRules || "",
-      regulations: (() => {
-        const houseRulesLabels = convertHouseRulesToLabels(listing.houseRules);
-
-
-        const regulationsArray = Array.isArray(listing.regulations)
-          ? listing.regulations
-            .map((r) => String(r || "").trim())
-            .filter(Boolean)
-          : [];
-
-        const allRules = [
-          ...houseRulesLabels,
-          ...regulationsArray,
-        ];
-        return [...new Set(allRules)].filter((r) => r && r.trim());
-      })(),
+      additionalRules: formatAdditionalRules(
+        Array.isArray(listing?.additionalRules) ? listing.additionalRules.join("\n") : listing?.additionalRules,
+      ),
+      regulations: formatHouseRules(listing.houseRules, listing.regulations),
       latitude: (() => {
         const directLat = listing.propertyLocation?.latitude || listing.latitude || geocodedCoords?.latitude;
         if (directLat != null && !isNaN(Number(directLat)) && Number(directLat) !== 0) {
@@ -1181,6 +1068,34 @@ const PropertyDetailsScreen = () => {
     }
   };
 
+  const handleReportListing = () => {
+    const title = propertyData.title || "Listing";
+    const id = listingId || "";
+    Alert.alert(
+      "Report Listing",
+      "Report inaccurate information, safety concerns, or copyright/DMCA infringement for this listing.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Contact Support",
+          onPress: () => router.push("/support-chat"),
+        },
+        {
+          text: "Report Copyright (DMCA)",
+          onPress: () => {
+            const subject = encodeURIComponent(`DMCA / Content Report - ${title} (${id})`);
+            const body = encodeURIComponent(
+              `Listing Title: ${title}\nListing ID: ${id}\nReason for report:\n`
+            );
+            Linking.openURL(`mailto:legal@lunest.app?subject=${subject}&body=${body}`).catch(() => {
+              router.push("/support-chat");
+            });
+          },
+        },
+      ]
+    );
+  };
+
   const handleBooking = async () => {
     // Check if property is booked
     if (propertyData.isBooked) {
@@ -1263,6 +1178,36 @@ const PropertyDetailsScreen = () => {
         return;
       }
 
+      // 3b. Next of kin (name + phone) is required before booking; it goes on the rental agreement.
+      const hasNextOfKin = (source) =>
+        !!String(source?.nextOfKin?.fullName || "").trim() &&
+        String(source?.nextOfKin?.phoneNumber || "").trim().length >= 7;
+      let nextOfKinReady = hasNextOfKin(profileData) || hasNextOfKin(currentUser);
+      if (!nextOfKinReady) {
+        // Local copy may be stale: confirm with the server before blocking.
+        try {
+          const freshProfile = await authService.fetchProfile();
+          const freshUser = freshProfile?.data || freshProfile?.body || freshProfile || {};
+          nextOfKinReady = hasNextOfKin(freshUser);
+        } catch (fetchErr) {
+          console.warn("[PropertyDetailsScreen] Next of kin check error:", fetchErr?.message);
+        }
+      }
+      if (!nextOfKinReady) {
+        Alert.alert(
+          "Next of Kin Required",
+          "Please add your next of kin's full name and phone number in your profile before booking.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Update Profile",
+              onPress: () => router.push("/personal-info-edit"),
+            },
+          ],
+        );
+        return;
+      }
+
       // 4. Temporary Whitelist: Restrict booking pending host onboarding
       const ALLOWED_BOOKING_EMAILS = [
         "akinnayajoakintayo@gmail.com",
@@ -1303,7 +1248,7 @@ const PropertyDetailsScreen = () => {
           propertyName: propertyData.title,
           price: listing.propertyPrice?.price || listing.price || 0,
           pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || "night",
-          regulations: JSON.stringify([...propertyData.regulations, ...(propertyData.additionalRules ? [propertyData.additionalRules] : [])]),
+          regulations: JSON.stringify([...propertyData.regulations, ...propertyData.additionalRules]),
           maxGuests: listing.guests || 10,
           bedrooms: listing.bedrooms || 0,
           bathrooms: listing.bathrooms || 0,
@@ -1386,7 +1331,7 @@ const PropertyDetailsScreen = () => {
   const handleImageScroll = (event) => {
     const contentOffset = event.nativeEvent.contentOffset.x;
     const index = Math.round(contentOffset / screenWidth);
-    setCurrentImageIndex(Math.min(index, propertyData.images.length - 1));
+    setCurrentImageIndex(Math.min(index, Math.max(propertyMedia.length - 1, 0)));
   };
 
   const handleMainScroll = (event) => {
@@ -1464,7 +1409,7 @@ const PropertyDetailsScreen = () => {
                     <Image
                       source={media.source || (typeof media.uri === 'number' ? media.uri : (typeof media.uri === 'string' && media.uri ? { uri: media.uri } : require("../../assets/images/no-image.png")))}
                       style={[
-                        StyleSheet.absoluteFillObject,
+                        StyleSheet.absoluteFill,
                         { width: screenWidth, height: "100%" },
                       ]}
                       contentFit="cover"
@@ -1473,7 +1418,7 @@ const PropertyDetailsScreen = () => {
                     />
                     {/* Shimmer overlay while loading is implicitly handled by expo-image transition, 
                         but we can add a skeleton below it as a base */}
-                    <View style={[StyleSheet.absoluteFillObject, { zIndex: -1 }]}>
+                    <View style={[StyleSheet.absoluteFill, { zIndex: -1 }]}>
                       <SkeletonPlaceholder>
                         <View style={{ width: screenWidth, height: "100%" }} />
                       </SkeletonPlaceholder>
@@ -1625,7 +1570,12 @@ const PropertyDetailsScreen = () => {
                 </Text>
               </View>
             ))}
-          {!!propertyData.additionalRules && <Text selectable style={[styles.regulationText, Platform.OS === "web" && {whiteSpace:"pre-wrap"}]}>{propertyData.additionalRules}</Text>}
+          {propertyData.additionalRules.map((rule, index) => (
+            <View key={`additional-${index}`} style={styles.regulationRow}>
+              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5 }} />
+              <Text selectable style={styles.regulationText}>{rule}</Text>
+            </View>
+          ))}
         </View>
       </View>
     );
@@ -2018,15 +1968,27 @@ const PropertyDetailsScreen = () => {
 
           {/* Property Info */}
           <View style={styles.propertyInfoSection}>
-            {/* Title and Share */}
+            {/* Title, Share, and Report */}
             <View style={styles.titleRow}>
               <Text style={styles.title}>{propertyData.title}</Text>
-              <TouchableOpacity
-                onPress={handleShare}
-                style={styles.headerIconButton}
-              >
-                <Share2 size={22} color="#000" strokeWidth={1.5} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <TouchableOpacity
+                  onPress={handleReportListing}
+                  style={styles.headerIconButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Report listing or copyright issue"
+                >
+                  <Ionicons name="flag-outline" size={20} color="#64748B" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleShare}
+                  style={styles.headerIconButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share listing"
+                >
+                  <Share2 size={22} color="#000" strokeWidth={1.5} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Location - Clickable */}
@@ -3250,7 +3212,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   mapPlaceholder: {
     flex: 1,
@@ -3401,6 +3363,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    zIndex: 20,
+    elevation: 10,
     padding: 20,
     backgroundColor: "#fff",
     borderTopWidth: 1,

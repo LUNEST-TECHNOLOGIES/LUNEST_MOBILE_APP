@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
@@ -21,6 +20,20 @@ import * as ImageUtils from "../../utils/imageUtils";
 import EmptyState from "../../components/common/EmptyState";
 import ListingSkeleton from "../../components/common/ListingSkeleton";
 import ToastNotification, { TOAST_TYPE } from "../../components/common/ToastNotification";
+
+const INACTIVE_LISTING_STATUSES = new Set([
+  "DRAFT", "PENDING", "REJECTED", "SUSPENDED", "DELETED", "INACTIVE", "ARCHIVED", "PAUSED", "UNPUBLISHED",
+]);
+
+const listingIdOf = (listing) =>
+  typeof listing === "string" ? listing : listing?._id || listing?.id || listing;
+
+const isBookableListing = (listing) =>
+  !!listing &&
+  typeof listing === "object" &&
+  !!(listing._id || listing.id) &&
+  !listing.isDeleted &&
+  !INACTIVE_LISTING_STATUSES.has(String(listing.status || "").toUpperCase());
 
 const SavedScreen = () => {
   const router = useRouter();
@@ -57,10 +70,11 @@ const SavedScreen = () => {
       const result = await bookmarkService.fetchBookmarks(options || {});
       const bms = result.success ? result.bookmarks : [];
 
-      const listings = await listingService.hydrateListingIds(bms.map(bookmark => bookmark.listing));
+      // Always re-check against the public listings feed so deleted/unpublished listings drop out
+      const listings = await listingService.hydrateListingIds(bms.map(bookmark => listingIdOf(bookmark.listing)));
       return bms.flatMap((bookmark, i) => {
         const listing = listings[i];
-        if (!listing || !(listing._id || listing.id)) return [];
+        if (!isBookableListing(listing)) return [];
         return [{ ...bookmark, listing: { ...listing, id: listing.id || listing._id, _id: listing._id || listing.id } }];
       });
     },
@@ -78,8 +92,8 @@ const SavedScreen = () => {
       const result = await listingService.fetchRecentlyViewed();
       const listings = result.success ? result.listings : [];
 
-      const hydrated = await listingService.hydrateListingIds(listings);
-      return hydrated.filter(listing => listing && (listing.id || listing._id)).map(listing => ({
+      const hydrated = await listingService.hydrateListingIds(listings.map(listingIdOf));
+      return hydrated.filter(isBookableListing).map(listing => ({
         ...listing, id: listing.id || listing._id, _id: listing._id || listing.id
       }));
     },
@@ -127,17 +141,10 @@ const SavedScreen = () => {
   const handleRefresh = async () => {
     try {
       if (activeTab === "saved") {
-        const result = await bookmarkService.fetchBookmarks({ refresh: true });
-        if (result.success) {
-          queryClient.setQueryData(["bookmarks"], result.bookmarks);
-        }
-        refetch();
+        await bookmarkService.fetchBookmarks({ refresh: true });
+        await refetch();
       } else {
-        const result = await listingService.fetchRecentlyViewed();
-        if (result.success) {
-          queryClient.setQueryData(["recently-viewed"], result.listings);
-        }
-        refetchRecent();
+        await refetchRecent();
       }
     } catch (error) {
       console.error("[SavedScreen] Refresh error:", error);

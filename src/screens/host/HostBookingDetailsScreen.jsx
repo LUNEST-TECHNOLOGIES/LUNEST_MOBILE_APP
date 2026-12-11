@@ -439,12 +439,12 @@ const HostBookingDetailsScreen = () => {
   // 5. Host Fee (3% Platform Commission) - always deducted even on ₦1 rent:
   const hostFee = breakdown?.hostFee !== undefined && Number(breakdown.hostFee) > 0
     ? Number(breakdown.hostFee)
-    : (hostSubtotal > 0 ? Number(Math.max(0.01, hostSubtotal * 0.03).toFixed(2)) : 0);
+    : (hostSubtotal > 0 ? Math.max(0.01, Math.round((hostSubtotal * 0.03 + Number.EPSILON) * 100) / 100) : 0);
 
   // 6. VAT on Host Fee (7.5%) - always deducted even on small fee:
   const hostVat = breakdown?.hostVat !== undefined && Number(breakdown.hostVat) > 0
     ? Number(breakdown.hostVat)
-    : (hostFee > 0 ? Number(Math.max(0.01, hostFee * 0.075).toFixed(2)) : 0);
+    : (hostFee > 0 ? Math.max(0.01, Math.round((hostFee * 0.075 + Number.EPSILON) * 100) / 100) : 0);
 
   const totalHostDeduction = Number((hostFee + hostVat).toFixed(2));
 

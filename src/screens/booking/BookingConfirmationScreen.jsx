@@ -2,11 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { Asset } from "expo-asset"; // New Import
 import * as Clipboard from "expo-clipboard";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { Image as ExpoImage } from "expo-image";
-import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -59,8 +57,10 @@ import bookingService from "../../services/bookingService";
 import configService from "../../services/configService";
 import paymentService from "../../services/paymentService";
 import messageService from "../../services/messageService";
+import notificationService from "../../services/notificationService";
 import { getUserData } from "../../services/userDataService";
 import { downloadFile, saveRefAsImage } from "../../utils/downloadUtils";
+import { sharePdfFromHtml } from "../../utils/shareFile";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 
 // Banner image
@@ -319,10 +319,10 @@ const BookingConfirmationScreen = () => {
 
   const displayGuestFee = pBreakdown?.guestFee !== undefined && !hasRecalculated
     ? Number(pBreakdown.guestFee)
-    : (displayAfterCoupon > 0 ? Number(Math.max(0.01, (displayAfterCoupon * guestFeePercent) / 100).toFixed(2)) : 0);
+    : (displayAfterCoupon > 0 ? Math.max(0.01, Math.round(((displayAfterCoupon * guestFeePercent) / 100 + Number.EPSILON) * 100) / 100) : 0);
   const displayGuestVat = pBreakdown?.guestVat !== undefined && !hasRecalculated
     ? Number(pBreakdown.guestVat)
-    : (displayGuestFee > 0 ? Number(Math.max(0.01, (displayGuestFee * vatPercent) / 100).toFixed(2)) : 0);
+    : (displayGuestFee > 0 ? Math.max(0.01, Math.round(((displayGuestFee * vatPercent) / 100 + Number.EPSILON) * 100) / 100) : 0);
   const displayTotal = pBreakdown?.guestTotal !== undefined && !hasRecalculated
     ? Number(pBreakdown.guestTotal)
     : Number((displayAfterCoupon + displayGuestFee + displayGuestVat).toFixed(2));
@@ -550,7 +550,9 @@ const BookingConfirmationScreen = () => {
   const serviceCharge = Number(pBreakdown?.serviceCharge ?? booking?.serviceCharge ?? booking?.listing?.serviceCharge ?? params.serviceCharge ?? 0);
   const securityDeposit = Number(pBreakdown?.securityDeposit ?? pBreakdown?.cautionFee ?? booking?.securityDeposit ?? booking?.listing?.securityDeposit ?? booking?.listing?.cautionFee ?? params.securityDeposit ?? params.cautionFee ?? 0);
   const appCharge = Number(pBreakdown?.totalGuestFee ?? pBreakdown?.guestFee ?? params.guestFee ?? displayGuestFee);
-  const hostAppCharge = Number(pBreakdown?.totalHostFee ?? pBreakdown?.hostFee ?? (rentFee > 0 ? Number(Math.max(0.01, rentFee * 0.03).toFixed(2)) : 0));
+  // Fallback mirrors the server: 3% host fee on rent + service charge (not the caution fee).
+  const hostTaxable = rentFee + serviceCharge;
+  const hostAppCharge = Number(pBreakdown?.totalHostFee ?? pBreakdown?.hostFee ?? (hostTaxable > 0 ? Math.max(0.01, Math.round((hostTaxable * 0.03 + Number.EPSILON) * 100) / 100) : 0));
 
   // Use pricing breakdown guestTotal which already has coupon applied, or calculate
   const calculatedSubtotal = Number((rentFee + serviceCharge + securityDeposit).toFixed(2));
@@ -920,12 +922,6 @@ const BookingConfirmationScreen = () => {
 
   // Generate PDF (Booking Confirmation)
   const generateConfirmationPDF = async () => {
-    // expo-print/Sharing is only available on native (iOS/Android)
-    if (Platform.OS === "web") {
-      Alert.alert("Not Supported", "PDF download is not available on web. Please use 'Save as Image' instead.");
-      return;
-    }
-
     try {
       // Load Logo (non-blocking — PDF will render without logo if this fails)
       let logoSrc = "";
@@ -943,6 +939,8 @@ const BookingConfirmationScreen = () => {
       } catch (logoError) {
         console.warn("[BookingConfirmation] Logo loading failed, proceeding without logo:", logoError.message);
       }
+      // Web (no local file system) or a failed read: use the hosted logo.
+      if (!logoSrc) logoSrc = "https://dqubv15hbqsuo.cloudfront.net/logo/lunest-main-logo.png";
 
       const cautionStatusText = (booking?.securityDepositResolution?.status || "HELD").replace(/_/g, " ");
       const cautionStatusGuestText = (booking?.securityDepositResolution?.status || "HELD/REFUNDABLE").replace(/_/g, " ");
@@ -1018,14 +1016,7 @@ const BookingConfirmationScreen = () => {
           </body>
         </html>
       `;
-      const { uri } = await Print.printToFileAsync({
-        html: confirmationHtml,
-        base64: false,
-      });
-      await Sharing.shareAsync(uri, {
-        UTI: ".pdf",
-        mimeType: "application/pdf",
-      });
+      await sharePdfFromHtml(confirmationHtml, `Booking_Confirmation_${refCode}.pdf`);
     } catch (e) {
       console.error("[BookingConfirmation] PDF generation failed:", e);
       Alert.alert("Error", `Failed to generate PDF: ${e.message || "Unknown error"}`);
@@ -1609,7 +1600,7 @@ const BookingConfirmationScreen = () => {
           <View style={[styles.heroBanner, { height: heroBannerHeight }]}>
             <ExpoImage
               source={bannerImage}
-              style={[StyleSheet.absoluteFillObject, styles.heroBannerImage]}
+              style={[StyleSheet.absoluteFill, styles.heroBannerImage]}
               contentFit="cover"
               priority="high"
               cachePolicy="memory-disk"

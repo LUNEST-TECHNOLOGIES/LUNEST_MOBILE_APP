@@ -1,7 +1,6 @@
-import { useIsFocused } from "@react-navigation/native";
-import { Tabs, usePathname, useRouter } from "expo-router";
+import { Tabs, usePathname, useRouter, useSegments } from "expo-router";
 import React from "react";
-import { Platform, StatusBar, View } from "react-native";
+import { Platform, StatusBar, useWindowDimensions, View } from "react-native";
 import {
     DeactivatedAccountBanner,
     GuestBottomNav,
@@ -16,39 +15,31 @@ import { USER_MODES, useUserMode } from "../../src/context";
  * Users must use the Switch to Host button on Profile to change modes.
  */
 export default function TabLayout() {
+  const { width } = useWindowDimensions();
+  const webRailWidth = Platform.OS === "web" && width >= 1024
+    ? (width < 1280 ? 76 : 232)
+    : 0;
   const router = useRouter();
-  const isFocused = useIsFocused();
   const pathname = usePathname();
-  const [activeTab, setActiveTab] = React.useState("home");
+  const segments = useSegments();
+  const isGuestTabRoute = segments[0] === "(tabs)";
   const { currentMode, isLoading, isSwitching, syncMode } = useUserMode();
+  const activeTab = pathname?.includes("bookings")
+    ? "bookings"
+    : pathname?.includes("saved")
+      ? "saved"
+      : pathname?.includes("messages")
+        ? "messages"
+        : pathname?.includes("profile")
+          ? "profile"
+          : "home";
 
   React.useEffect(() => {
-    if (!pathname) return;
-    if (
-      pathname === "/" ||
-      pathname === "/index" ||
-      pathname === "/(tabs)" ||
-      pathname === "/(tabs)/index"
-    ) {
-      setActiveTab("home");
-    } else if (pathname === "/bookings" || pathname.includes("bookings")) {
-      setActiveTab("bookings");
-    } else if (pathname === "/saved" || pathname.includes("saved")) {
-      setActiveTab("saved");
-    } else if (pathname === "/messages" || pathname.includes("messages")) {
-      setActiveTab("messages");
-    } else if (pathname === "/profile" || pathname.includes("profile")) {
-      setActiveTab("profile");
-    }
-  }, [pathname]);
-
-  React.useEffect(() => {
-    if (!isFocused || isLoading) return;
+    if (!isGuestTabRoute || isLoading) return;
     syncMode(USER_MODES.GUEST);
-  }, [isFocused, currentMode, isLoading, isSwitching, syncMode]);
+  }, [isGuestTabRoute, currentMode, isLoading, isSwitching, syncMode]);
 
   const handleTabPress = (tabKey) => {
-    setActiveTab(tabKey);
     const targetRoute =
       tabKey === "home"
         ? "/(tabs)"
@@ -68,7 +59,7 @@ export default function TabLayout() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
+    <View style={{ flex: 1, paddingLeft: webRailWidth, backgroundColor: "#FFFFFF" }}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       {/* Deactivated Account Banner - shows when account is deactivated */}
       <DeactivatedAccountBanner />

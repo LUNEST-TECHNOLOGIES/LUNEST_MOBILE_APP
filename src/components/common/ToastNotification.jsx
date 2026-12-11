@@ -103,23 +103,24 @@ const ToastNotification = ({
   };
 
   useEffect(() => {
-    if (visible && !isVisible.current) {
-      isVisible.current = true;
-      translateY.setValue(-130);
-      dragY.setValue(0);
-      opacity.setValue(0);
-
-      Animated.parallel([
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, friction: 9, tension: 60 }),
-        Animated.timing(opacity,    { toValue: 1, duration: 220, useNativeDriver: true }),
-      ]).start();
-
+    if (visible) {
+      if (!isVisible.current) {
+        isVisible.current = true;
+        translateY.setValue(-130);
+        dragY.setValue(0);
+        opacity.setValue(0);
+        Animated.parallel([
+          Animated.spring(translateY, { toValue: 0, useNativeDriver: true, friction: 9, tension: 60 }),
+          Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+        ]).start();
+      }
+      // A new message replaces the current one and gets its full display time.
       autoTimer.current = setTimeout(dismiss, duration);
-    } else if (!visible && isVisible.current) {
+    } else if (isVisible.current) {
       dismiss();
     }
     return () => clearTimeout(autoTimer.current);
-  }, [visible]);
+  }, [visible, message, type, duration]);
 
   // Swipe-up to dismiss
   const panResponder = useRef(

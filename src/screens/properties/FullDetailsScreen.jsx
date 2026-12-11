@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -39,19 +40,10 @@ import { fetchHostData } from "../../services/hostService";
 import listingService from "../../services/listingService";
 import messageService from "../../services/messageService";
 import { formatCurrency } from "../../utils/currency";
+import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
+import { orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 
-// House rules ID to label mapping (aligned with availability.jsx HOUSE_RULES)
-const HOUSE_RULES_MAP = {
-  no_smoking: "No Smoking",
-  no_pets: "No Pets",
-  no_parties: "No Parties",
-  quiet_hours: "Quiet Hours",
-  no_unregistered: "No Unregistered Guests",
-  no_shoes: "No Shoes Inside",
-  no_cooking: "No Cooking",
-  recycling: "Recycling Required",
-};
 
 /**
  * Formats a string to Title Case.
@@ -133,73 +125,6 @@ const formatAmenity = (amenity) => {
   return toTitleCase(text);
 };
 
-// Helper function to convert house rule IDs to readable labels
-const convertHouseRulesToLabels = (rules) => {
-  if (!rules || rules === "0" || rules === 0) return [];
-
-  if (typeof rules === "object" && !Array.isArray(rules)) {
-    // Handle object format: { no_smoking: true, no_pets: false, ... }
-    return Object.entries(rules)
-      .filter(([_, enabled]) => enabled)
-      .map(([ruleId, _]) => {
-        if (!ruleId || ruleId === null || ruleId === undefined) return null;
-        const stringId = String(ruleId);
-        return HOUSE_RULES_MAP[stringId] || toTitleCase(stringId);
-      })
-      .filter(Boolean);
-  }
-
-  if (typeof rules === "string") {
-    // Check if it's a JSON string
-    try {
-      const parsed = JSON.parse(rules);
-      if (typeof parsed === "object") {
-        return convertHouseRulesToLabels(parsed);
-      }
-      if (Array.isArray(parsed)) {
-        return convertHouseRulesToLabels(parsed);
-      }
-      // If it's a plain string, return as is (ignore "0")
-      return rules === "0" ? [] : [rules];
-    } catch {
-      if (rules.includes(",")) {
-        const splitRules = rules
-          .split(",")
-          .map((rule) => rule.trim())
-          .filter((rule) => rule && rule !== "0");
-        if (splitRules.every((rule) => /^\d+$/.test(rule))) {
-          const ruleIds = Object.keys(HOUSE_RULES_MAP);
-          return splitRules
-            .map((indexStr) => {
-              const index = parseInt(indexStr);
-              if (ruleIds[index]) {
-                return HOUSE_RULES_MAP[ruleIds[index]];
-              }
-              return null;
-            })
-            .filter(Boolean);
-        }
-        return splitRules.map(toTitleCase);
-      }
-      return rules === "0" ? [] : [toTitleCase(rules)];
-    }
-  }
-
-  if (Array.isArray(rules)) {
-    return rules
-      .map((rule) => {
-        if (rule === "0") return null;
-        if (typeof rule === "string") return toTitleCase(rule);
-        if (typeof rule === "object")
-          return toTitleCase(rule.label || rule.name || rule.value);
-        return null;
-      })
-      .filter(Boolean);
-  }
-
-  return [];
-};
-
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const MEDIA_ITEM_WIDTH = SCREEN_WIDTH - 32; // Full width minus padding
 const MEDIA_ITEM_HEIGHT = 280;
@@ -207,6 +132,7 @@ const MEDIA_ITEM_HEIGHT = 280;
 const FullDetailsScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const queryClient = useQueryClient();
   const listingId = params?.listingId;
   const initialTab = params?.scrollToTab || "details";
 
@@ -234,7 +160,8 @@ const FullDetailsScreen = () => {
   // Helper for image URL resolution
   const convertImageUrl = (image) => {
     if (!image) return null;
-    const path = typeof image === "object" ? image.url || image.uri : image;
+    const path = toMediaUrl(image, baseURL || configService.getBaseURLSync());
+    if (!path) return null;
     // Use the state-populated baseURL if available, otherwise fallback to sync
     const urlToUse = baseURL || configService.getBaseURLSync();
     return resolveImageUrlSync(path, urlToUse);
@@ -285,7 +212,15 @@ const FullDetailsScreen = () => {
 
   const loadListingData = useCallback(async () => {
     try {
-      setLoading(true);
+      // Show the listing Property Details already loaded straight away (photos included),
+      // then refresh it from the server in the background.
+      const cachedListing = listingId ? queryClient.getQueryData(["listing", listingId]) : null;
+      if (cachedListing && (cachedListing._id || cachedListing.id)) {
+        setListing(cachedListing);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       const apiBaseURL = await configService.getBaseURL();
       setBaseURL(apiBaseURL);
@@ -302,7 +237,13 @@ const FullDetailsScreen = () => {
         if (result?.success && result?.listing) {
           const listingData = result.listing;
           setListing(listingData);
+          queryClient.setQueryData(["listing", listingId], listingData);
+          // The page and its photos can show now; host details and reviews fill in after.
+          setLoading(false);
 
+          // Host profile, host listing count and reviews are independent: load them together.
+          await Promise.allSettled([
+          (async () => {
           // Fetch complete host data using centralized service
           try {
             const hostId = listingData.hostInfo?._id || listingData.host?._id;
@@ -330,7 +271,8 @@ const FullDetailsScreen = () => {
               hostError,
             );
           }
-
+          })(),
+          (async () => {
           // Fetch host total listings count
           try {
             const hostId = listingData.hostInfo?._id || listingData.host?._id;
@@ -356,7 +298,8 @@ const FullDetailsScreen = () => {
               listingsError,
             );
           }
-
+          })(),
+          (async () => {
           try {
             const reviewsResult =
               await bookingService.fetchListingReviews(listingId);
@@ -373,6 +316,8 @@ const FullDetailsScreen = () => {
               reviewsError,
             );
           }
+          })(),
+          ]);
         } else {
           setError(result?.message || "Failed to load listing");
         }
@@ -385,7 +330,7 @@ const FullDetailsScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, [listingId]);
+  }, [listingId, queryClient]);
 
   useEffect(() => {
     loadListingData();
@@ -551,7 +496,8 @@ const FullDetailsScreen = () => {
 
   // Get cover image from listing
   const getCoverImage = () => {
-    const rawImages = listing?.propertyImages || listing?.images || listing?.photos || [];
+    const cover = orderListingMedia(listing || {}).cover;
+    const rawImages = cover ? [cover] : [];
     if (rawImages.length > 0) {
       const firstImage = rawImages[0];
       if (typeof firstImage === "string") {
@@ -705,9 +651,12 @@ const FullDetailsScreen = () => {
     const city = (listing.city || listing.propertyLocation?.city || "").trim();
     const state = (listing.state || listing.propertyLocation?.state || "").trim();
     const country = (listing.country || listing.propertyLocation?.country || "Nigeria").trim();
+    const lga = String(listing.lga || listing.propertyLocation?.lga || listing.localGovernment || "").trim();
 
+    // LGA, City, State, Country, e.g. "Kuje, Abuja, FCT, Nigeria". Skip repeats.
     const parts = [];
-    if (city) parts.push(city);
+    if (lga) parts.push(lga);
+    if (city && !parts.some((p) => p.toLowerCase() === city.toLowerCase())) parts.push(city);
     if (state && !parts.some((p) => p.toLowerCase() === state.toLowerCase())) parts.push(state);
     if (country && !parts.some((p) => p.toLowerCase() === country.toLowerCase())) parts.push(country);
 
@@ -725,7 +674,7 @@ const FullDetailsScreen = () => {
   // Build images array from listing data
   const getPropertyImages = () => {
     if (!listing) return [];
-    const images = listing.propertyImages || listing.images || [];
+    const images = orderListingMedia(listing).images;
     return images
       .map((img) => {
         const url = convertImageUrl(img);
@@ -737,10 +686,10 @@ const FullDetailsScreen = () => {
   // Build videos array from listing data
   const getPropertyVideos = () => {
     if (!listing) return [];
-    const rawVids = listing.propertyVideos || listing.videos || (listing.video ? [listing.video] : []);
+    const rawVids = orderListingMedia(listing).videos;
     return (Array.isArray(rawVids) ? rawVids : [rawVids])
       .map((vid) => {
-        const url = convertImageUrl(typeof vid === "string" ? vid : vid?.url || vid?.uri);
+        const url = convertImageUrl(vid);
         return url ? { uri: url, type: "video" } : null;
       })
       .filter(Boolean);
@@ -750,8 +699,8 @@ const FullDetailsScreen = () => {
   const getPropertyMedia = () => {
     const images = getPropertyImages();
     const videos = getPropertyVideos();
-    // Videos first, then images
-    return [...videos, ...images];
+    // Cover image first, then the other photos, then videos
+    return [...images, ...videos];
   };
 
   // Build features from listing data
@@ -805,17 +754,10 @@ const FullDetailsScreen = () => {
       propertyMedia: getPropertyMedia(),
       features: getFeatures(),
       amenities: (listing?.amenities || []).map(formatAmenity),
-      additionalRules: Array.isArray(listing?.additionalRules) ? listing.additionalRules.join("\n") : listing?.additionalRules || "",
-      regulations: (() => {
-        // Converted house rules and additional rules
-        const houseRulesLabels = convertHouseRulesToLabels(listing?.houseRules);
-
-
-
-        return houseRulesLabels.filter(
-          (rule) => rule && rule.trim(),
-        );
-      })(),
+      additionalRules: formatAdditionalRules(
+        Array.isArray(listing?.additionalRules) ? listing.additionalRules.join("\n") : listing?.additionalRules,
+      ),
+      regulations: formatHouseRules(listing?.houseRules, listing?.regulations),
       landmarks: listing?.landmarks || [],
       host: {
         name: listing?.hostInfo?.fullName || listing?.host?.fullName || "Host",
@@ -884,19 +826,25 @@ const FullDetailsScreen = () => {
     setShowImageViewer(true);
   };
 
-  // Get image URLs for the viewer (only images, not videos)
+  // Keep the viewer's media order identical to the carousel, including videos.
   const getImageUrlsForViewer = () => {
-    const images = propertyData.propertyImages || [];
-    return images
-      .map((img) => {
-        if (typeof img === "string") return img;
-        if (img.uri) return img.uri;
-        return null;
-      })
-      .filter(Boolean);
+    return propertyData.propertyMedia || [];
   };
 
   // Render each media item (image or video)
+  // Warm the cache for the next photos so swiping through the gallery doesn't wait.
+  const photoUrls = useMemo(
+    () => (propertyData.propertyMedia || [])
+      .filter((item) => item?.type !== "video" && typeof item?.uri === "string")
+      .map((item) => item.uri),
+    [propertyData.propertyMedia],
+  );
+  useEffect(() => {
+    if (photoUrls.length > 1) {
+      Image.prefetch(photoUrls.slice(1, 6), "memory-disk").catch(() => {});
+    }
+  }, [photoUrls]);
+
   const renderMediaItem = useCallback(
     ({ item, index }) => {
       const isActive = index === currentImageIndex;
@@ -911,15 +859,20 @@ const FullDetailsScreen = () => {
           onPress={() => handleImagePress(index)}
         >
           {imageErrors[index] ? (
-            <View style={[StyleSheet.absoluteFillObject, styles.imageErrorContainer]}>
+            <View style={[StyleSheet.absoluteFill, styles.imageErrorContainer]}>
               <Ionicons name="image-outline" size={48} color="#CCC" />
               <Text style={styles.imageErrorText}>Image unavailable</Text>
             </View>
           ) : (
             <Image
               source={item.source || (typeof item.uri === 'number' ? item.uri : (typeof item.uri === 'string' && item.uri ? { uri: item.uri } : require("../../assets/images/no-image.png")))}
-              style={[StyleSheet.absoluteFillObject]}
+              style={[StyleSheet.absoluteFill]}
               contentFit="cover"
+              // Same cache as the cards and Property Details, so photos seen there appear instantly
+              cachePolicy="memory-disk"
+              priority={index === 0 ? "high" : "normal"}
+              transition={150}
+              recyclingKey={typeof item.uri === "string" ? item.uri : undefined}
               onError={(error) => handleImageError(index, error)}
             />
           )}
@@ -1015,7 +968,7 @@ const FullDetailsScreen = () => {
   };
 
   const renderRegulationsSection = () => {
-    if (!propertyData.additionalRules && !propertyData.regulations?.length)
+    if (!propertyData.additionalRules?.length && !propertyData.regulations?.length)
       return null;
 
     return (
@@ -1032,7 +985,12 @@ const FullDetailsScreen = () => {
               <Text style={styles.regulationText}>{regulation}</Text>
             </View>
           ))}
-          {!!propertyData.additionalRules && <Text selectable style={[styles.regulationText, Platform.OS === "web" && {whiteSpace:"pre-wrap"}]}>{propertyData.additionalRules}</Text>}
+          {propertyData.additionalRules.map((rule, index) => (
+            <View key={`additional-${index}`} style={styles.regulationRow}>
+              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5 }} />
+              <Text selectable style={styles.regulationText}>{rule}</Text>
+            </View>
+          ))}
         </View>
       </View>
     );
@@ -2083,6 +2041,8 @@ const styles = StyleSheet.create({
   bookButtonContainer: {
     paddingHorizontal: 16,
     paddingVertical: 16,
+    zIndex: 20,
+    elevation: 10,
     borderTopWidth: 1,
     borderTopColor: "#F5F5F5",
     backgroundColor: "#FFFFFF",
@@ -2144,7 +2104,7 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   playButtonOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.3)",

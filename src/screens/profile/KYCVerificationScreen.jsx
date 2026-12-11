@@ -378,14 +378,29 @@ const KYCVerificationScreen = () => {
         window.location.href = sessionUrl;
       }
     } else {
-      // Try to open with DiditSdk first if sessionToken exists
+      // Try to open with native Didit SDK first if sessionToken exists
       if (sessionToken) {
         try {
-          const { DiditSdk } = require("@didit-protocol/sdk-react-native");
-          if (DiditSdk && typeof DiditSdk.startVerification === "function") {
+          const diditSdk = require("@didit-protocol/sdk-react-native");
+          const startVerificationFn =
+            diditSdk?.startVerification || diditSdk?.DiditSdk?.startVerification;
+          if (typeof startVerificationFn === "function") {
             console.log("[KYC] Launching Didit SDK verification...");
-            await DiditSdk.startVerification(sessionToken);
-            return { sessionId, sessionUrl };
+            const sdkResult = await startVerificationFn(sessionToken);
+            if (sdkResult?.type === "completed") {
+              await finalizeSession(
+                sdkResult.session?.sessionId || sessionId,
+                "Identity verified successfully!"
+              );
+            } else if (sdkResult?.type === "failed") {
+              showToast(
+                sdkResult.error?.message || "Verification failed. Please try again.",
+                TOAST_TYPE.ERROR
+              );
+            } else if (sdkResult?.type === "cancelled") {
+              showToast("Verification was cancelled.", TOAST_TYPE.WARNING);
+            }
+            return { sessionId, sessionUrl, handledNatively: true };
           }
         } catch (sdkError) {
           console.warn("[KYC] DiditSdk unavailable, falling back to default browser:", sdkError);
@@ -411,9 +426,7 @@ const KYCVerificationScreen = () => {
 
       console.log("[KYC] finalizeSession raw statusResult:", JSON.stringify(statusResult));
 
-      const statusParam = String(params?.status || "").toUpperCase();
-      const isUrlApproved = statusParam.includes("APPROV") || statusParam.includes("VERIF") || statusParam.includes("PASS") || statusParam.includes("COMPLET") || statusParam.includes("SUCCE");
-      const isVerified = statusResult?.verified === true || statusResult?.kycStatus === "VERIFIED" || statusResult?.kycStatus === "APPROVED" || isUrlApproved;
+      const isVerified = statusResult?.verified === true || statusResult?.kycStatus === "VERIFIED" || statusResult?.kycStatus === "APPROVED";
 
 
       if (isVerified) {
@@ -544,15 +557,15 @@ const KYCVerificationScreen = () => {
         return;
       }
 
-      const { sessionId, sessionUrl } = await launchDiditSession(response);
+      const { sessionId, sessionUrl, handledNatively } = await launchDiditSession(response);
 
       if (sessionId) {
         setActiveSessionId(sessionId);
         if (sessionUrl) setActiveSessionUrl(sessionUrl);
 
-        if (Platform.OS !== "web") {
+        if (Platform.OS !== "web" && !handledNatively) {
           showToast("Opened verification in Chrome/Safari. Return here and tap 'Check Status' once done.", TOAST_TYPE.INFO);
-        } else {
+        } else if (Platform.OS === "web") {
           await finalizeSession(sessionId, "Identity verified successfully!");
         }
       }
@@ -1514,7 +1527,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0, 0, 0, 0.65)",
     justifyContent: "center",
     alignItems: "center",

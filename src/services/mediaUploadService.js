@@ -12,6 +12,14 @@ import imageCompressionService from "./imageCompressionService";
 import listingService from "./listingService";
 
 // Only import legacy file system on native
+const toMediaList = (value) =>
+  (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean);
+
+const matchesTask = (item, task) => {
+  const uri = typeof item === "object" && item ? item.uri : item;
+  return uri === task.localUri || uri === task.originalUri || uri === task.serverUrl;
+};
+
 let LegacyFileSystem = null;
 if (Platform.OS !== "web") {
   try {
@@ -24,6 +32,11 @@ if (Platform.OS !== "web") {
 class MediaUploadService {
   constructor() {
     this.queue = new Map(); // taskId -> uploadTask
+    // Upload at most 3 files at once: on mobile data, 15 parallel uploads all
+    // stall together; a small pool finishes each file far sooner.
+    this.maxConcurrent = 3;
+    this.running = 0;
+    this.waiting = [];
     this.subscribers = new Map(); // draftId -> Set of callbacks
     this.isOnline = true;
     this.networkListener = null;
@@ -152,6 +165,30 @@ class MediaUploadService {
     return false;
   }
 
+  /** Run `work` when a slot in the upload pool is free. */
+  async runInPool(task, work) {
+    if (this.running >= this.maxConcurrent) {
+      await new Promise((resolve) => this.waiting.push(resolve));
+    }
+    this.running += 1;
+    try {
+      if (!this.queue.has(task.id)) return; // removed while waiting
+      await work();
+    } finally {
+      this.running -= 1;
+      const next = this.waiting.shift();
+      if (next) next();
+    }
+  }
+
+  schedulePhoto(task) {
+    return this.runInPool(task, () => this.processPhotoUpload(task));
+  }
+
+  scheduleVideo(task) {
+    return this.runInPool(task, () => this.processVideoUpload(task));
+  }
+
   /**
    * Enqueue photos for background upload
    * @param {string} draftId
@@ -172,8 +209,9 @@ class MediaUploadService {
         draftId,
         type: "photo",
         localUri: asset.uri,
+        originalUri: asset.uri,
         serverUrl: null,
-        status: "compressing", // compressing -> uploading -> completed | failed | retrying
+        status: "queued", // queued -> compressing -> uploading -> completed | failed | retrying
         progress: 10,
         error: null,
         retryCount: 0,
@@ -189,7 +227,7 @@ class MediaUploadService {
 
     // Start processing in background without blocking UI
     for (const task of newTasks) {
-      this.processPhotoUpload(task).catch((err) => {
+      this.schedulePhoto(task).catch((err) => {
         console.error(`[MediaUploadService] Unhandled photo task ${task.id} error:`, err);
       });
     }
@@ -217,8 +255,9 @@ class MediaUploadService {
         draftId,
         type: "video",
         localUri: asset.uri,
+        originalUri: asset.uri,
         serverUrl: null,
-        status: "compressing",
+        status: "queued",
         progress: 15,
         error: null,
         retryCount: 0,
@@ -234,7 +273,7 @@ class MediaUploadService {
 
     // Start processing in background
     for (const task of newTasks) {
-      this.processVideoUpload(task).catch((err) => {
+      this.scheduleVideo(task).catch((err) => {
         console.error(`[MediaUploadService] Unhandled video task ${task.id} error:`, err);
       });
     }
@@ -257,7 +296,7 @@ class MediaUploadService {
 
       if (Platform.OS === "web") {
         try {
-          const compressionResult = await imageCompressionService.compressImage(localUri, 2);
+          const compressionResult = await imageCompressionService.compressImage(localUri, 1.2);
           finalUri = compressionResult?.uri || localUri;
         } catch (webCompErr) {
           console.warn("[MediaUploadService] Web compression fallback:", webCompErr?.message);
@@ -266,7 +305,7 @@ class MediaUploadService {
       } else {
         let compressedUri = localUri;
         try {
-          const compressionResult = await imageCompressionService.compressImage(localUri, 2);
+          const compressionResult = await imageCompressionService.compressImage(localUri, 1.2);
           compressedUri = compressionResult?.uri || localUri;
         } catch (compErr) {
           console.warn("[MediaUploadService] Image compression fallback:", compErr?.message);
@@ -284,6 +323,8 @@ class MediaUploadService {
             const permanentUri = `${permanentDir}${fileName}`;
             await LegacyFileSystem.copyAsync({ from: compressedUri, to: permanentUri });
             finalUri = permanentUri;
+            await this.replaceDraftMediaUri(draftId, "photo", localUri, permanentUri);
+            task.localUri = permanentUri;
           } catch (fsErr) {
             console.warn("[MediaUploadService] Permanent copy fallback:", fsErr?.message);
             finalUri = compressedUri;
@@ -373,12 +414,20 @@ class MediaUploadService {
         try {
           const compressionResult = await imageCompressionService.compressVideo(
             localUri,
-            50, // 50MB max for video
+            undefined,
+            50,
           );
           compressedUri = compressionResult?.uri || localUri;
         } catch (compErr) {
           console.warn("[MediaUploadService] Video compression fallback:", compErr?.message);
           compressedUri = localUri;
+        }
+
+        const permanentUri = await this.persistLocalCopy(compressedUri, "listing_videos", "mp4");
+        if (permanentUri) {
+          compressedUri = permanentUri;
+          await this.replaceDraftMediaUri(draftId, "video", localUri, permanentUri);
+          task.localUri = permanentUri;
         }
       }
 
@@ -513,9 +562,9 @@ class MediaUploadService {
         console.log(`🔄 [MediaUploadService] Resuming task ${task.id} (${task.type})`);
         task.retryCount = 0; // reset retry counter on reconnection
         if (task.type === "photo") {
-          this.processPhotoUpload(task).catch(console.error);
+          this.schedulePhoto(task).catch(console.error);
         } else if (task.type === "video") {
-          this.processVideoUpload(task).catch(console.error);
+          this.scheduleVideo(task).catch(console.error);
         }
       }
     });
@@ -530,9 +579,9 @@ class MediaUploadService {
       task.retryCount = 0;
       task.error = null;
       if (task.type === "photo") {
-        this.processPhotoUpload(task).catch(console.error);
+        this.schedulePhoto(task).catch(console.error);
       } else if (task.type === "video") {
-        this.processVideoUpload(task).catch(console.error);
+        this.scheduleVideo(task).catch(console.error);
       }
     }
   }
@@ -552,6 +601,48 @@ class MediaUploadService {
   /**
    * Synchronize the draft listing with current uploaded URLs
    */
+  async persistLocalCopy(uri, folder, extension) {
+    if (!LegacyFileSystem?.documentDirectory || !uri || /^https?:/.test(uri)) return null;
+    try {
+      const dir = `${LegacyFileSystem.documentDirectory}${folder}/`;
+      const info = await LegacyFileSystem.getInfoAsync(dir);
+      if (!info.exists) await LegacyFileSystem.makeDirectoryAsync(dir, { intermediates: true });
+      const target = `${dir}${folder}_${Date.now()}_${Math.random().toString(36).substring(7)}.${extension}`;
+      await LegacyFileSystem.copyAsync({ from: uri, to: target });
+      return target;
+    } catch (error) {
+      console.warn("[MediaUploadService] Permanent copy fallback:", error?.message);
+      return null;
+    }
+  }
+
+  // Point the draft at a durable file so picks survive cache cleanup and app restarts before upload finishes
+  async replaceDraftMediaUri(draftId, type, fromUri, toUri) {
+    if (!draftId || !fromUri || !toUri || fromUri === toUri) return;
+    try {
+      const draft = await draftListingService.getDraft(draftId);
+      if (!draft) return;
+      const swap = (list) => list.map((item) => (item === fromUri ? toUri : item));
+      if (type === "photo") {
+        const photos = swap(toMediaList(draft.photos));
+        if (!photos.includes(toUri)) return;
+        await draftListingService.saveDraft({ ...draft, draftId, photos, images: photos, propertyImages: photos });
+      } else {
+        const videos = swap(toMediaList(draft.videos ?? draft.propertyVideos ?? draft.video));
+        if (!videos.includes(toUri)) return;
+        await draftListingService.saveDraft({
+          ...draft,
+          draftId,
+          videos,
+          propertyVideos: videos,
+          video: videos[0] || null,
+        });
+      }
+    } catch (error) {
+      console.warn("[MediaUploadService] Could not update draft media path:", error?.message);
+    }
+  }
+
   async syncDraftWithUploadedMedia(draftId) {
     if (!draftId) return;
 
@@ -560,9 +651,10 @@ class MediaUploadService {
       if (!draft) return;
 
       const currentPhotos = Array.isArray(draft.photos) ? [...draft.photos] : [];
-      const currentVideos = Array.isArray(draft.propertyVideos || draft.video)
-        ? [...(draft.propertyVideos || draft.video)]
-        : [];
+      const currentVideos = toMediaList(draft.videos ?? draft.propertyVideos ?? draft.video);
+      // Web blob: URIs can't be persisted in drafts, so finished web uploads are appended;
+      // on native a missing local URI means the host removed that item.
+      const appendMissing = Platform.OS === "web";
 
       // Collect all completed URLs from queue
       this.queue.forEach((task) => {
@@ -570,20 +662,20 @@ class MediaUploadService {
           if (task.type === "photo") {
             // Replace localUri or add serverUrl
             const index = currentPhotos.findIndex(
-              (p) => p === task.localUri || p === task.serverUrl || (typeof p === "object" && p.uri === task.localUri)
+              (p) => matchesTask(p, task)
             );
             if (index !== -1) {
               currentPhotos[index] = task.serverUrl;
-            } else if (!currentPhotos.includes(task.serverUrl)) {
+            } else if (appendMissing && !currentPhotos.includes(task.serverUrl)) {
               currentPhotos.push(task.serverUrl);
             }
           } else if (task.type === "video") {
             const index = currentVideos.findIndex(
-              (v) => v === task.localUri || v === task.serverUrl || (typeof v === "object" && v.uri === task.localUri)
+              (v) => matchesTask(v, task)
             );
             if (index !== -1) {
               currentVideos[index] = task.serverUrl;
-            } else if (!currentVideos.includes(task.serverUrl)) {
+            } else if (appendMissing && !currentVideos.includes(task.serverUrl)) {
               currentVideos.push(task.serverUrl);
             }
           }

@@ -1,7 +1,6 @@
-import { useIsFocused } from "@react-navigation/native";
-import { Tabs, useRouter } from "expo-router";
+import { Tabs, useRouter, useSegments } from "expo-router";
 import React from "react";
-import { ActivityIndicator, Platform, StatusBar, View } from "react-native";
+import { ActivityIndicator, Platform, StatusBar, useWindowDimensions, View } from "react-native";
 import {
     DeactivatedAccountBanner,
     HostBottomNav,
@@ -16,27 +15,32 @@ import { USER_MODES, useUserMode } from "../../src/context";
  * Users must use the Switch to Host/Guest button on Profile to change modes.
  */
 export default function HostTabLayout() {
+  const { width } = useWindowDimensions();
+  const webRailWidth = Platform.OS === "web" && width >= 1024
+    ? (width < 1280 ? 76 : 232)
+    : 0;
   const router = useRouter();
-  const isFocused = useIsFocused();
+  const segments = useSegments();
+  const isHostTabRoute = segments[0] === "(host-tabs)";
   const { currentMode, isHost, isLoading, isSwitching, syncMode } =
     useUserMode();
 
   React.useEffect(() => {
-    if (!isFocused || isLoading) return;
+    if (!isHostTabRoute || isLoading) return;
     if (!isHost) {
       syncMode(USER_MODES.GUEST);
       router.replace("/(tabs)");
       return;
     }
     syncMode(USER_MODES.HOST);
-  }, [isFocused, currentMode, isHost, isLoading, isSwitching, router, syncMode]);
+  }, [isHostTabRoute, currentMode, isHost, isLoading, isSwitching, router, syncMode]);
 
   if (isLoading || !isHost) {
     return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" }}><ActivityIndicator color="#276EE4" accessibilityLabel="Checking host access" /></View>;
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
+    <View style={{ flex: 1, paddingLeft: webRailWidth, backgroundColor: "#FFFFFF" }}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       {/* Deactivated Account Banner - shows when account is deactivated */}
       <DeactivatedAccountBanner />
@@ -53,9 +57,9 @@ export default function HostTabLayout() {
         <Tabs.Screen name="index" options={{ title: "Dashboard" }} />
         <Tabs.Screen name="bookings" options={{ title: "Bookings" }} />
         <Tabs.Screen name="listings" options={{ title: "Listings" }} />
-        <Tabs.Screen name="calendar" options={{ title: "Calendar" }} />
+        <Tabs.Screen name="calendar" options={{ title: "Calendar", href: null }} />
         <Tabs.Screen name="messages" options={{ title: "Messages" }} />
-        <Tabs.Screen name="earnings" options={{ title: "Earnings" }} />
+        <Tabs.Screen name="earnings" options={{ title: "Earnings", href: null }} />
         <Tabs.Screen name="profile" options={{ title: "Profile" }} />
       </Tabs>
       <HostBottomNav />

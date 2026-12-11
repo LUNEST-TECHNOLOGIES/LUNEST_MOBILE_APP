@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -35,18 +36,9 @@ import { COLORS } from '../../src/constants/theme';
 import { useDraftListing } from '../../src/hooks/useDraftListing';
 import draftListingService from '../../src/services/draftListingService';
 import toastService from '../../src/services/toastService';
+import { formatAdditionalRules, HOUSE_RULES, toHouseRuleSelection } from '../../src/utils/houseRules';
 
 // House Rules options
-const HOUSE_RULES = [
-  { id: 'no_smoking', label: 'No Smoking' },
-  { id: 'no_pets', label: 'No Pets' },
-  { id: 'no_parties', label: 'No Parties' },
-  { id: 'quiet_hours', label: 'Quiet Hours' },
-  { id: 'no_unregistered', label: 'No Unregistered Guests' },
-  { id: 'no_shoes', label: 'No Shoes Inside' },
-  { id: 'no_cooking', label: 'No Cooking' },
-  { id: 'recycling', label: 'Recycling Required' },
-];
 
 // Time Options
 const CHECK_IN_OPTIONS = [
@@ -167,54 +159,23 @@ const Availability = () => {
       }
 
       // House Rules & Regulations Restoration
-      const rawRules = draftData.houseRules || draftData.regulations;
-      if (rawRules) {
-        if (Array.isArray(rawRules)) {
-          const ids = rawRules.map((r) => {
-            const match = HOUSE_RULES.find(
-              (hr) => hr.id === r || hr.label.toLowerCase() === String(r).toLowerCase()
-            );
-            return match ? match.id : r;
-          });
-          setSelectedRules(ids.filter(Boolean));
-        } else if (typeof rawRules === "object") {
-          const rulesArray = Object.keys(rawRules).filter((key) => rawRules[key]);
-          setSelectedRules(rulesArray);
-        } else if (typeof rawRules === "string") {
-          try {
-            const parsed = JSON.parse(rawRules);
-            if (Array.isArray(parsed)) {
-              setSelectedRules(parsed);
-            } else {
-              const items = rawRules.split(",").map((s) => s.trim()).filter(Boolean);
-              const ids = items.map((r) => {
-                const match = HOUSE_RULES.find(
-                  (hr) => hr.id === r || hr.label.toLowerCase() === r.toLowerCase()
-                );
-                return match ? match.id : r;
-              });
-              setSelectedRules(ids.filter(Boolean));
-            }
-          } catch (e) {
-            const items = rawRules.split(",").map((s) => s.trim()).filter(Boolean);
-            const ids = items.map((r) => {
-              const match = HOUSE_RULES.find(
-                (hr) => hr.id === r || hr.label.toLowerCase() === r.toLowerCase()
-              );
-              return match ? match.id : r;
-            });
-            setSelectedRules(ids.filter(Boolean));
-          }
-        }
-      }
-
-      if (draftData.additionalRules !== undefined) {
-        setAdditionalRules(String(draftData.additionalRules || ""));
-      }
+      const { ids, custom } = toHouseRuleSelection(draftData.houseRules || draftData.regulations);
+      setSelectedRules(ids);
+      const savedAdditional = String(draftData.additionalRules || "");
+      const existingLines = formatAdditionalRules(savedAdditional).map((line) => line.toLowerCase());
+      const missingCustom = custom.filter((rule) => !existingLines.includes(rule.toLowerCase()));
+      setAdditionalRules(
+        [savedAdditional.trim(), ...missingCustom.map((rule) => `• ${rule}`)].filter(Boolean).join("\n"),
+      );
 
       setInitialLoadDone(true);
     }
   }, [draftData, initialLoadDone]);
+
+  const updateAdditionalRules = (text) => {
+    setAdditionalRules(text);
+    saveDraftData({ additionalRules: text, currentStep: 8 }, { background: true });
+  };
 
   // Toggle house rule selection
   const toggleRule = (ruleId) => {
@@ -520,6 +481,8 @@ const Availability = () => {
                 <Pressable
                   key={rule.id}
                   onPress={() => toggleRule(rule.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSelected }}
                   style={{
                     paddingHorizontal: 16,
                     paddingVertical: 10,
@@ -561,12 +524,50 @@ const Availability = () => {
               placeholderTextColor="#999"
               multiline
               scrollEnabled={false}
+              maxLength={1000}
               value={additionalRules}
-              onChangeText={(text) => {
-                setAdditionalRules(text);
-                saveDraftData({ additionalRules: text, currentStep: 8 }, { background: true });
-              }}
+              onChangeText={updateAdditionalRules}
             />
+            <View style={rulesToolStyles.toolbar}>
+              <Pressable
+                style={rulesToolStyles.toolButton}
+                onPress={() => {
+                  const trimmed = additionalRules.replace(/\s+$/, "");
+                  updateAdditionalRules(trimmed ? `${trimmed}\n• ` : "• ");
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Add a new rule line"
+              >
+                <Text style={rulesToolStyles.toolText}>+ New rule</Text>
+              </Pressable>
+              <Pressable
+                style={rulesToolStyles.toolButton}
+                onPress={() =>
+                  updateAdditionalRules(
+                    formatAdditionalRules(additionalRules).map((rule) => `• ${rule}`).join("\n"),
+                  )
+                }
+                disabled={!additionalRules.trim()}
+                accessibilityRole="button"
+                accessibilityLabel="Tidy up rule formatting"
+              >
+                <Text style={[rulesToolStyles.toolText, !additionalRules.trim() && { opacity: 0.4 }]}>
+                  Tidy up
+                </Text>
+              </Pressable>
+              <Text style={rulesToolStyles.counter}>{additionalRules.length}/1000</Text>
+            </View>
+            {formatAdditionalRules(additionalRules).length > 0 && (
+              <View style={rulesToolStyles.preview}>
+                <Text style={rulesToolStyles.previewTitle}>Guests will see</Text>
+                {formatAdditionalRules(additionalRules).map((rule, index) => (
+                  <View key={index} style={rulesToolStyles.previewRow}>
+                    <View style={rulesToolStyles.previewDot} />
+                    <Text style={rulesToolStyles.previewText}>{rule}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         </View>
 
@@ -618,3 +619,24 @@ const Availability = () => {
 };
 
 export default Availability;
+
+const rulesToolStyles = StyleSheet.create({
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  toolButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#DADADA',
+    backgroundColor: '#F7F8FA',
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  toolText: { fontSize: 13, fontWeight: '600', color: '#010135' },
+  counter: { marginLeft: 'auto', fontSize: 12, color: '#8A8F98' },
+  preview: { marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: '#F7F8FA', gap: 6 },
+  previewTitle: { fontSize: 12, fontWeight: '700', color: '#596174', marginBottom: 2 },
+  previewRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  previewDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#010135', marginTop: 7 },
+  previewText: { flex: 1, fontSize: 13, lineHeight: 19, color: '#26304A' },
+});

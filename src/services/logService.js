@@ -10,6 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from 'expo-constants';
 import { Platform } from "react-native";
 import secureStorageService from "./secureStorageService";
+import { isNetworkFailure } from "../utils/networkErrorLogging";
 
 const LOG_ENDPOINT = "/v1/logs";
 const LOCAL_LOGS_KEY = "lunest_debug_logs_v2";
@@ -260,8 +261,14 @@ class LogService {
     // 3. Console fallback for development
     if (__DEV__) {
       const prefix = `[Mobile][${level}]`;
-      if (level === "ERROR") {
+      const isConnectivity =
+        /TIMEOUT|NETWORK|OFFLINE/i.test(String(details?.categorized || "")) ||
+        isNetworkFailure(message, details);
+      if (level === "ERROR" && !isConnectivity) {
         originalConsole.error(prefix, message, details);
+      } else if (level === "ERROR") {
+        // Dropped connections/timeouts are expected on mobile; screens show retry UI.
+        originalConsole.log(`[Mobile][NETWORK]`, message, details?.message || "");
       } else {
         originalConsole.log(prefix, message);
       }

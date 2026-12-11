@@ -1,5 +1,5 @@
 import { getConversationTimestamp, formatChatDate, formatChatTime, formatChatDateTime } from "../../utils/chatDateTime";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   StyleSheet,
   Text,
@@ -12,10 +12,11 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import Svg, { Path } from "react-native-svg";
 import messageService from "../../services/messageService";
 import { getUserData } from "../../services/userDataService";
+import { ListRowSkeleton } from "../../components/skeletons";
 
 const SearchIcon = ({ size = 18, color = "#9CA3AF" }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -68,10 +69,6 @@ const HostMessagesScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    init();
-  }, []);
-
   const init = async () => {
     try {
       const user = await getUserData();
@@ -94,6 +91,21 @@ const HostMessagesScreen = () => {
       console.error("[HostMessagesScreen] Error fetching conversations:", err);
     }
   };
+
+  const hasLoadedRef = useRef(false);
+
+  // Tabs stay mounted, so refresh the list each time it is shown again
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasLoadedRef.current) {
+        hasLoadedRef.current = true;
+        init();
+      } else {
+        loadConversations();
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -238,9 +250,7 @@ const HostMessagesScreen = () => {
 
       {/* List */}
       {loading ? (
-        <View style={styles.loadingWrapper}>
-          <ActivityIndicator size="large" color="#192DFF" />
-        </View>
+        <ListRowSkeleton rows={8} />
       ) : (
         <FlatList
           data={filteredConversations}

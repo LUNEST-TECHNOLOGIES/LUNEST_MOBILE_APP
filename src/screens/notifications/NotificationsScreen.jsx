@@ -23,6 +23,7 @@ import ArrowLeftIcon from "../../assets/icons/bookings/arrow-left.svg";
 import configService from "../../services/configService";
 import notificationService from "../../services/notificationService";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
+import { ListRowSkeleton } from "../../components/skeletons";
 
 // Filter tabs configuration
 const FILTER_TABS = [
@@ -553,10 +554,7 @@ const NotificationsScreen = () => {
 
       {/* Notifications List */}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#192DFF" />
-          <Text style={styles.loadingText}>Loading notifications...</Text>
-        </View>
+        <ListRowSkeleton rows={8} avatarShape="square" />
       ) : filteredNotifications.length === 0 ? (
         renderEmptyState()
       ) : (

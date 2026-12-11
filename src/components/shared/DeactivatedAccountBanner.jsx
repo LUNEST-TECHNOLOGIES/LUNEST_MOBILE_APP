@@ -5,6 +5,7 @@
  */
 
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -20,6 +21,8 @@ import { useAccountStatus } from "../../context/AccountStatusContext";
 import Toast from "../common/Toast";
 
 const DeactivatedAccountBanner = () => {
+  // Sheet sits on the bottom edge: pad by the real safe-area inset, not a fixed guess
+  const insets = useSafeAreaInsets();
   const {
     isAccountActive,
     isLoading,
@@ -124,9 +127,11 @@ const DeactivatedAccountBanner = () => {
         transparent={true}
         animationType="slide"
         onRequestClose={() => setShowModal(false)}
+        statusBarTranslucent
+        navigationBarTranslucent
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: 24 + insets.bottom }]}>
             {/* Header */}
             <View style={styles.modalHeader}>
               <View
@@ -337,7 +342,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
-    paddingBottom: 40,
   },
   modalHeader: {
     alignItems: "center",

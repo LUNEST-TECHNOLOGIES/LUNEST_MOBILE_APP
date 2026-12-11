@@ -14,7 +14,7 @@ import { navigateToLogin } from "../utils/navigationUtils";
  * 3. Standardized Error Handling
  */
 const axiosInstance = axios.create({
-  timeout: 15000,
+  timeout: 20000,
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
@@ -53,6 +53,18 @@ axiosInstance.interceptors.request.use(
 
 let isRedirectingToLogin = false;
 
+// Flaky mobile networks drop or stall requests now and then. Read-only requests
+// (GET/HEAD, or any request marked `retryOnNetworkError`) are retried twice with
+// backoff before the screen gets an error. Writes are never retried automatically.
+const MAX_NETWORK_RETRIES = 2;
+const shouldRetryNetworkFailure = (error, config) => {
+  if (!config || error.response || isDeviceOffline()) return false;
+  if ((config._networkRetries || 0) >= MAX_NETWORK_RETRIES) return false;
+  const method = String(config.method || "get").toLowerCase();
+  return method === "get" || method === "head" || config.retryOnNetworkError === true;
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // Response Interceptor: Standard Error Handling with Automatic Token Refresh
 axiosInstance.interceptors.response.use(
   (response) => { reportNetworkSuccess(); return response; },
@@ -61,6 +73,12 @@ axiosInstance.interceptors.response.use(
     if (!error.response) reportNetworkFailure();
     const originalRequest = error.config;
     const url = originalRequest?.url || 'unknown';
+
+    if (shouldRetryNetworkFailure(error, originalRequest)) {
+      originalRequest._networkRetries = (originalRequest._networkRetries || 0) + 1;
+      await wait(700 * 2 ** (originalRequest._networkRetries - 1));
+      return axiosInstance(originalRequest);
+    }
 
     // Global 401 handler with Automatic Token Refresh Retry
     if (status === 401 && originalRequest && !originalRequest._retry && !isRedirectingToLogin) {

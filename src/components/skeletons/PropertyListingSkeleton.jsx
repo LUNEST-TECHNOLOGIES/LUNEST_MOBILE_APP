@@ -72,21 +72,27 @@ export const PropertyListingCardSkeleton = () => (
 /**
  * HorizontalPropertySkeleton - For horizontal scrolling sections
  */
-export const HorizontalPropertySkeleton = () => (
+export const HorizontalPropertySkeleton = ({ width = SCREEN_WIDTH * 0.7, imageHeight = 200 }) => (
   <View style={styles.horizontalContainer}>
     <SkeletonPlaceholder>
-      <View style={styles.horizontalCard}>
+      <View style={[styles.horizontalCard, { width }]}>
         {/* Image */}
-        <View style={styles.horizontalImage} />
+        <View style={[styles.horizontalImage, { height: imageHeight }]} />
         
-        {/* Content */}
+        {/* Keep the whole listing card in one skeleton while it loads. */}
         <View style={styles.horizontalContent}>
           <View style={styles.horizontalPriceRow}>
             <View style={styles.horizontalPrice} />
             <View style={styles.horizontalRating} />
           </View>
           <View style={styles.horizontalTitle} />
+          <View style={styles.horizontalTitleShort} />
           <View style={styles.horizontalLocation} />
+          <View style={styles.horizontalDetailsRow}>
+            <View style={styles.horizontalDetail} />
+            <View style={styles.horizontalDetail} />
+            <View style={styles.horizontalDetailShort} />
+          </View>
         </View>
       </View>
     </SkeletonPlaceholder>
@@ -344,6 +350,29 @@ const styles = StyleSheet.create({
   horizontalLocation: {
     width: '70%',
     height: 14,
+    backgroundColor: '#E1E9EE',
+    borderRadius: 4,
+  },
+  horizontalTitleShort: {
+    width: '58%',
+    height: 12,
+    backgroundColor: '#E1E9EE',
+    borderRadius: 4,
+  },
+  horizontalDetailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  horizontalDetail: {
+    width: 30,
+    height: 9,
+    backgroundColor: '#E1E9EE',
+    borderRadius: 4,
+  },
+  horizontalDetailShort: {
+    width: 22,
+    height: 9,
     backgroundColor: '#E1E9EE',
     borderRadius: 4,
   },

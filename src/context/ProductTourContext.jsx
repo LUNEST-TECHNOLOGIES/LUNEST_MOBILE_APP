@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from "expo-router";
+import { usePathname, useSegments } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import authService from "../services/authService";
 import { getUserData } from "../services/userDataService";
@@ -24,8 +24,9 @@ const FORBIDDEN_ROUTES = [
 ];
 
 export const ProductTourProvider = ({ children }) => {
-  const router = useRouter();
   const pathname = usePathname();
+  const segments = useSegments();
+  const routeKey = segments.join("/");
   const userModeContext = useUserMode();
   const mode = userModeContext?.mode;
 
@@ -37,6 +38,10 @@ export const ProductTourProvider = ({ children }) => {
   const [anchors, setAnchors] = useState({});
 
   const currentUserRef = useRef(null);
+  const tourStateRef = useRef(tourState);
+  useEffect(() => {
+    tourStateRef.current = tourState;
+  }, [tourState]);
   const sessionKycDismissedRef = useRef(false);
 
   // Check if current route is forbidden for the tour
@@ -66,6 +71,7 @@ export const ProductTourProvider = ({ children }) => {
   const checkTourEligibility = useCallback(
     async (forcedRole) => {
       if (isForbiddenRoute) return;
+      if (tourStateRef.current === "in_progress" && !forcedRole) return;
 
       try {
         const loggedIn = await authService.isLoggedIn();
@@ -85,15 +91,11 @@ export const ProductTourProvider = ({ children }) => {
           userData?.kycStatus === "APPROVED";
         setIsKycVerified(verified);
 
-        // Determine role from forcedRole, pathname, or user mode
-        const isHostPath =
-          pathname === "/(host-tabs)" ||
-          pathname === "/(host-tabs)/" ||
-          pathname === "/(host-tabs)/index" ||
-          pathname?.startsWith("/(host-tabs)") ||
-          pathname?.includes("host");
-
-        const isHostMode = mode === USER_MODES.HOST || isHostPath;
+        // usePathname() drops route groups ("/" is both guest home and host dashboard), so use segments
+        const [tabGroup, tabScreen] = routeKey.split("/");
+        const isOnHostTabs = tabGroup === "(host-tabs)";
+        const isOnGuestTabs = tabGroup === "(tabs)";
+        const isHostMode = isOnHostTabs || (!isOnGuestTabs && mode === USER_MODES.HOST);
         const role = forcedRole || (isHostMode ? "host" : "guest");
         setTourRole(role);
 
@@ -104,16 +106,7 @@ export const ProductTourProvider = ({ children }) => {
         if (savedStatus === "completed" || savedStatus === "skipped") {
           setTourState(savedStatus);
           // Even after tour, when an unverified user logs in again, prompt for KYC after some time
-          const isOnMainTabs =
-            pathname === "/" ||
-            pathname === "/(tabs)" ||
-            pathname === "/(tabs)/" ||
-            pathname === "/(tabs)/index" ||
-            pathname?.startsWith("/(tabs)") ||
-            pathname === "/(host-tabs)" ||
-            pathname === "/(host-tabs)/" ||
-            pathname === "/(host-tabs)/index" ||
-            pathname?.startsWith("/(host-tabs)");
+          const isOnMainTabs = isOnHostTabs || isOnGuestTabs;
 
           if (
             isOnMainTabs &&
@@ -128,28 +121,18 @@ export const ProductTourProvider = ({ children }) => {
             }, 2500);
           }
         } else {
-          // If the user visits the host dashboard or guest dashboard for the first time
-          const isOnHostDashboard =
-            role === "host" &&
-            (pathname === "/(host-tabs)" ||
-              pathname === "/(host-tabs)/" ||
-              pathname === "/(host-tabs)/index" ||
-              pathname?.startsWith("/(host-tabs)") ||
-              pathname?.includes("host"));
-
-          const isOnGuestDashboard =
-            role === "guest" &&
-            (pathname === "/" ||
-              pathname === "/(tabs)" ||
-              pathname === "/(tabs)/" ||
-              pathname === "/(tabs)/index" ||
-              pathname?.startsWith("/(tabs)"));
+          // Only auto-start on the dashboard/home tab itself, where the tour anchors are mounted
+          const isOnDashboard = !tabScreen || tabScreen === "index";
+          const isOnHostDashboard = role === "host" && isOnHostTabs && isOnDashboard;
+          const isOnGuestDashboard = role === "guest" && isOnGuestTabs && isOnDashboard;
 
           const shouldTrigger = isOnHostDashboard || isOnGuestDashboard || forcedRole;
 
           if (shouldTrigger && (savedStatus === "not_started" || !savedStatus)) {
             // Delay start slightly to let the screen finish initial rendering & layout measurements
             setTimeout(() => {
+              if (tourStateRef.current === "in_progress") return;
+              tourStateRef.current = "in_progress";
               setTourRole(role);
               setTourState("in_progress");
               setCurrentStepIndex(0);
@@ -160,11 +143,12 @@ export const ProductTourProvider = ({ children }) => {
         console.warn("[ProductTour] Error checking eligibility:", err);
       }
     },
-    [pathname, isForbiddenRoute, mode]
+    [isForbiddenRoute, mode, routeKey]
   );
 
   useEffect(() => {
-    checkTourEligibility();
+    const timer = setTimeout(() => checkTourEligibility(), 0);
+    return () => clearTimeout(timer);
   }, [checkTourEligibility]);
 
   // Register anchor bounds from TourAnchor components
@@ -176,7 +160,8 @@ export const ProductTourProvider = ({ children }) => {
         existing.x === layout.x &&
         existing.y === layout.y &&
         existing.width === layout.width &&
-        existing.height === layout.height
+        existing.height === layout.height &&
+        existing.padding === layout.padding
       ) {
         return prev;
       }
@@ -195,6 +180,7 @@ export const ProductTourProvider = ({ children }) => {
 
   // Save tour status helper
   const saveTourStatus = useCallback(async (status) => {
+    tourStateRef.current = status;
     setTourState(status);
     const userId =
       currentUserRef.current?.id ||
@@ -262,8 +248,9 @@ export const ProductTourProvider = ({ children }) => {
 
   // Force re-trigger tour on demand (e.g. from Profile screen "Take App Tour")
   const startTour = useCallback((options = {}) => {
-    const { force = true, role } = options;
+    const { role } = options;
     if (role) setTourRole(role);
+    tourStateRef.current = "in_progress";
     setCurrentStepIndex(0);
     setTourState("in_progress");
   }, []);

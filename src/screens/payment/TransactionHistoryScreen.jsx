@@ -4,10 +4,8 @@
  * Status types: CONFIRMED, PENDING, FAILED
  */
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
-import * as FileSystem from "expo-file-system";
-import { useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
+import { downloadAndShare } from "../../utils/shareFile";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +24,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import UnifiedDatePicker from "../../components/common/UnifiedDatePicker";
+import { ListRowSkeleton } from "../../components/skeletons";
 import authService from "../../services/authService";
 import configService from "../../services/configService";
 
@@ -691,40 +690,11 @@ const TransactionHistoryScreen = () => {
 
         Alert.alert("Success", "Statement downloaded successfully.");
       } else {
-        // Native (iOS/Android): use FileSystem + Sharing
-        const cacheDir = FileSystem.cacheDirectory;
-        const localUri = `${cacheDir}${fileName}`;
-
-        await FileSystem.downloadAsync(url, localUri, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: mimeType,
-          },
+        // Native (iOS/Android): download (checking the HTTP status), then share.
+        await downloadAndShare(url, fileName, mimeType, {
+          Authorization: `Bearer ${token}`,
+          Accept: mimeType,
         });
-
-        const fileInfo = await FileSystem.getInfoAsync(localUri);
-        if (!fileInfo.exists) {
-          console.error(
-            "[TransactionHistory] Download failed: File not created"
-          );
-          Alert.alert(
-            "Error",
-            "Failed to download statement. Please try again.",
-          );
-          return;
-        }
-
-        // Share the downloaded file
-        const isAvailable = await Sharing.isAvailableAsync();
-        if (isAvailable && localUri) {
-          await Sharing.shareAsync(localUri, {
-            mimeType,
-            UTI: format === "pdf" ? "com.adobe.pdf" : "public.comma-separated-values-text",
-            dialogTitle: `Share Statement`,
-          });
-        } else {
-          Alert.alert("Success", `Statement saved to ${localUri}`);
-        }
       }
     } catch (error) {
       console.error("[TransactionHistory] Download Error:", error);
@@ -1273,10 +1243,7 @@ const TransactionHistoryScreen = () => {
 
       {/* Transaction List */}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#192DFF" />
-          <Text style={styles.loadingText}>Loading transactions...</Text>
-        </View>
+        <ListRowSkeleton rows={8} avatarShape="square" />
       ) : error ? (
         <View style={styles.errorContainer}>
           <Ionicons name="alert-circle-outline" size={48} color="#B70808" />
@@ -1610,7 +1577,7 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   overlayBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(1, 1, 53, 0.55)",
   },
   overlaySheet: {

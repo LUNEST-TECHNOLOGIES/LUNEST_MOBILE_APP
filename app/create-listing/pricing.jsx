@@ -25,6 +25,21 @@ import { useDraftListing } from "../../src/hooks/useDraftListing";
 import draftListingService from "../../src/services/draftListingService";
 import toastService from "../../src/services/toastService";
 
+// Host earnings preview — mirrors the server's PricingService: the 3% host app
+// fee (+7.5% VAT on the fee) applies to rent + service charge only. The caution
+// fee is held in escrow and is not part of the host's earnings or fee base.
+const toNum = (v) => parseFloat(String(v || "0").replace(/,/g, "")) || 0;
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const hostPreview = (price, serviceCharge) => {
+  const taxable = round2(toNum(price) + toNum(serviceCharge));
+  const fee = taxable > 0 ? round2((taxable * 3) / 100) : 0;
+  const vat = fee > 0 ? round2((fee * 7.5) / 100) : 0;
+  return { fee, vat, earnings: round2(Math.max(0, taxable - fee - vat)) };
+};
+const formatNaira = (n) =>
+  Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+
 // Icons migrated to Lucide
 
 // Progress Bar Component
@@ -57,6 +72,14 @@ const PRICING_PERIODS = [
   { id: "month", label: "Per Month" },
   { id: "year", label: "Per Year" },
 ];
+
+// Money inputs keep digits in state/draft and show thousands separators (1,250,000).
+const MAX_AMOUNT_DIGITS = 12;
+const toDigits = (value) => String(value ?? "").replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, MAX_AMOUNT_DIGITS);
+const formatAmount = (value) => {
+  const digits = toDigits(value);
+  return digits ? Number(digits).toLocaleString("en-US") : "";
+};
 
 const Pricing = () => {
   const router = useRouter();
@@ -261,7 +284,7 @@ const Pricing = () => {
   };
 
   const handlePriceChange = (value) => {
-    updatePricing({ price: value.replace(/[^0-9]/g, "") });
+    updatePricing({ price: toDigits(value) });
   };
 
   const isValid =
@@ -299,7 +322,7 @@ const Pricing = () => {
                 style={styles.priceInput}
                 placeholder="0"
                 placeholderTextColor="#999999"
-                value={salePrice}
+                value={formatAmount(salePrice)}
                 onChangeText={(v) => handlePriceChange(v, false)}
                 keyboardType="number-pad"
               />
@@ -316,7 +339,7 @@ const Pricing = () => {
                   style={styles.priceInput}
                   placeholder="0"
                   placeholderTextColor="#999999"
-                  value={price}
+                  value={formatAmount(price)}
                   onChangeText={(v) => handlePriceChange(v, false)}
                   keyboardType="number-pad"
                 />
@@ -360,9 +383,9 @@ const Pricing = () => {
                   style={styles.priceInput}
                   placeholder="0"
                   placeholderTextColor="#999999"
-                  value={securityDeposit}
+                  value={formatAmount(securityDeposit)}
                   onChangeText={(v) =>
-                    updatePricing({ securityDeposit: v.replace(/[^0-9]/g, "") })
+                    updatePricing({ securityDeposit: toDigits(v) })
                   }
                   keyboardType="number-pad"
                 />
@@ -384,9 +407,9 @@ const Pricing = () => {
                   style={styles.priceInput}
                   placeholder="0"
                   placeholderTextColor="#999999"
-                  value={serviceCharge}
+                  value={formatAmount(serviceCharge)}
                   onChangeText={(v) =>
-                    updatePricing({ serviceCharge: v.replace(/[^0-9]/g, "") })
+                    updatePricing({ serviceCharge: toDigits(v) })
                   }
                   keyboardType="number-pad"
                 />
@@ -508,19 +531,7 @@ const Pricing = () => {
                 <Text style={styles.previewLabel}>App Charge (3%)</Text>
                 <Text style={[styles.previewValue, { color: "#EF4444" }]}>
                   -₦
-                  {(() => {
-                    const priceStr = String(price || "0");
-                    const priceNum = parseFloat(priceStr.replace(/,/g, "")) || 0;
-                    const securityStr = String(securityDeposit || "0");
-                    const securityNum = parseFloat(securityStr.replace(/,/g, "")) || 0;
-                    const serviceStr = String(serviceCharge || "0");
-                    const serviceNum = parseFloat(serviceStr.replace(/,/g, "")) || 0;
-                    
-                    const hostTotal = priceNum + securityNum + serviceNum;
-                    const charge = hostTotal * 0.03;
-                    
-                    return Math.round(charge).toLocaleString("en-NG");
-                  })()}
+                  {formatNaira(hostPreview(price, serviceCharge).fee)}
                 </Text>
               </View>
 
@@ -528,20 +539,7 @@ const Pricing = () => {
                 <Text style={styles.previewLabel}>VAT on App Charge (7.5%)</Text>
                 <Text style={[styles.previewValue, { color: "#EF4444" }]}>
                   -₦
-                  {(() => {
-                    const priceStr = String(price || "0");
-                    const priceNum = parseFloat(priceStr.replace(/,/g, "")) || 0;
-                    const securityStr = String(securityDeposit || "0");
-                    const securityNum = parseFloat(securityStr.replace(/,/g, "")) || 0;
-                    const serviceStr = String(serviceCharge || "0");
-                    const serviceNum = parseFloat(serviceStr.replace(/,/g, "")) || 0;
-                    
-                    const hostTotal = priceNum + securityNum + serviceNum;
-                    const charge = hostTotal * 0.03;
-                    const vat = charge * 0.075;
-                    
-                    return Math.round(vat).toLocaleString("en-NG");
-                  })()}
+                  {formatNaira(hostPreview(price, serviceCharge).vat)}
                 </Text>
               </View>
 
@@ -566,21 +564,7 @@ const Pricing = () => {
                   ]}
                 >
                   ₦
-                  {(() => {
-                    const priceStr = String(price || "0");
-                    const priceNum = parseFloat(priceStr.replace(/,/g, "")) || 0;
-                    const securityStr = String(securityDeposit || "0");
-                    const securityNum = parseFloat(securityStr.replace(/,/g, "")) || 0;
-                    const serviceStr = String(serviceCharge || "0");
-                    const serviceNum = parseFloat(serviceStr.replace(/,/g, "")) || 0;
-                    
-                    const hostTotal = priceNum + securityNum + serviceNum;
-                    const charge = hostTotal * 0.03;
-                    const vat = charge * 0.075;
-                    const earnings = hostTotal - charge - vat;
-                    
-                    return Math.round(earnings).toLocaleString("en-NG");
-                  })()}
+                  {formatNaira(hostPreview(price, serviceCharge).earnings)}
                 </Text>
               </View>
             </>
@@ -749,8 +733,13 @@ const styles = StyleSheet.create({
   },
   priceInput: {
     flex: 1,
+    height: "100%",
+    paddingVertical: 0,
     fontSize: 20,
     fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
+    textAlignVertical: "center",
 
     color: "#000000",
   },

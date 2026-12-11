@@ -4,6 +4,7 @@ import { isLocationComplete } from "../../src/utils/listingLocation";
  * Review all listing details before submission
  */
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertCircle,
@@ -38,6 +39,8 @@ import { fetchHostData, getHostAvatarUrl } from "../../src/services/hostService"
 import listingService from "../../src/services/listingService";
 import toastService from "../../src/services/toastService";
 import { formatAmenitiesList, formatAmenityLabel } from "../../src/utils/amenityUtils";
+import { formatAdditionalRules, formatHouseRules, normalizeAdditionalRulesText } from "../../src/utils/houseRules";
+import { isUploadedMedia, replaceLocalWithUploaded } from "../../src/utils/listingMedia";
 // Use distinct name to avoid collision with local StarIcon component
 
 // Icons migrated to Lucide
@@ -115,6 +118,33 @@ const formatTime = (timeString) => {
 };
 
 // Safe JSON parse helper - defined outside component
+// Anything that is not a device file (file:, content:, ph:, blob:, data:) is an
+// already-uploaded server image — including relative "uploads/x.jpg" paths.
+const isRemoteUrl = isUploadedMedia;
+
+const isServerId = (id) => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
+
+const toNumberOrNull = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n !== 0 ? n : null;
+};
+
+const buildLocationFields = (data) => {
+  const latitude = toNumberOrNull(data.latitude ?? data.propertyLocation?.coordinates?.[0]);
+  const longitude = toNumberOrNull(data.longitude ?? data.propertyLocation?.coordinates?.[1]);
+  const fields = {};
+  if (latitude !== null && longitude !== null) {
+    fields.latitude = latitude;
+    fields.longitude = longitude;
+    fields.propertyLocation = {
+      coordinates: [latitude, longitude],
+      fullAddress: data.propertyLocation?.fullAddress || data.address || "",
+    };
+  }
+  if (data.landmarks) fields.landmarks = data.landmarks;
+  return fields;
+};
+
 const safeParseArray = (value) => {
   if (!value) return [];
   if (Array.isArray(value)) return value;
@@ -169,74 +199,6 @@ const getAmenityLabel = (amenityId) => {
   return AMENITIES_MAP[amenityId] || amenityId;
 };
 
-// House Rules mapping (aligned with house-rules.jsx HOUSE_RULES)
-const HOUSE_RULES_MAP = {
-  no_smoking: "No Smoking",
-  no_pets: "No Pets",
-  no_parties: "No Parties or Events",
-  quiet_hours: "Quiet Hours (10 PM - 8 AM)",
-  no_unregistered: "No Unregistered Guests",
-  no_shoes: "No Shoes Inside",
-  no_cooking: "No Cooking",
-  recycling: "Recycling Required",
-};
-
-const RULES_ARRAY_FALLBACK = [
-  "No Smoking",
-  "No Pets",
-  "No Parties or Events",
-  "Quiet Hours (10 PM - 8 AM)",
-  "No Unregistered Guests",
-  "No Shoes Inside",
-  "No Cooking",
-  "Recycling Required",
-];
-
-// Helper function to convert house rule IDs to readable labels
-const convertHouseRulesToLabels = (rules) => {
-  if (!rules) return [];
-
-  if (typeof rules === "object" && !Array.isArray(rules)) {
-    // Handle object format: { no_smoking: true, no_pets: false, ... }
-    return Object.entries(rules)
-      .filter(([_, enabled]) => enabled)
-      .map(([ruleId, _]) => {
-        if (!ruleId) return null;
-        const stringId = String(ruleId).trim();
-        if (HOUSE_RULES_MAP[stringId]) return HOUSE_RULES_MAP[stringId];
-        if (/^\d+$/.test(stringId) && RULES_ARRAY_FALLBACK[parseInt(stringId, 10)]) {
-          return RULES_ARRAY_FALLBACK[parseInt(stringId, 10)];
-        }
-        return stringId.length > 3 ? stringId.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) : null;
-      })
-      .filter(Boolean);
-  }
-
-  const list = Array.isArray(rules) ? rules : typeof rules === "string" ? rules.split(",") : [rules];
-
-  return list
-    .map((ruleId) => {
-      if (ruleId === null || ruleId === undefined) return null;
-      const stringId = String(ruleId).trim();
-      if (!stringId) return null;
-
-      if (HOUSE_RULES_MAP[stringId]) return HOUSE_RULES_MAP[stringId];
-
-      if (/^\d+$/.test(stringId)) {
-        const index = parseInt(stringId, 10);
-        if (RULES_ARRAY_FALLBACK[index]) return RULES_ARRAY_FALLBACK[index];
-        return null;
-      }
-
-      if (stringId.length > 3) {
-        return stringId.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-      }
-
-      return null;
-    })
-    .filter(Boolean);
-};
-
 // Review Component
 
 const Review = () => {
@@ -244,7 +206,9 @@ const Review = () => {
   const params = useLocalSearchParams();
   const draftId = params.draftId || null;
   const { draftData, saveDraftData } = useDraftListing();
+  const queryClient = useQueryClient();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
 
@@ -549,7 +513,8 @@ const Review = () => {
   };
 
   const handleSubmitConfirmed = async () => {
-    if (!validateSubmission()) return;
+    if (submittingRef.current || !validateSubmission()) return;
+    submittingRef.current = true;
     setShowSubmitModal(false);
     setIsSubmitting(true);
     console.log(
@@ -566,14 +531,12 @@ const Review = () => {
         const localVideos = videos.filter(
           (video) =>
             video &&
-            !video.startsWith("http://") &&
-            !video.startsWith("https://"),
+            !isRemoteUrl(video),
         );
         const existingVideos = videos.filter(
           (video) =>
             video &&
-            (video.startsWith("http://") ||
-              video.startsWith("https://")),
+            isRemoteUrl(video),
         );
 
         if (localVideos.length > 0) {
@@ -584,7 +547,11 @@ const Review = () => {
             await listingService.uploadVideos(localVideos);
 
           if (uploadVideosResult.success && uploadVideosResult.videos) {
-            propertyVideos = [...existingVideos, ...uploadVideosResult.videos];
+            const uploaded = [...uploadVideosResult.videos];
+            propertyVideos = videos
+              .filter(Boolean)
+              .map((video) => (isRemoteUrl(video) ? video : uploaded.shift()))
+              .filter(Boolean);
             console.log(
               "✅ [Review] Video(s) uploaded successfully:",
               propertyVideos.length,
@@ -613,8 +580,7 @@ const Review = () => {
         const hasLocalPhotos = photos.some(
           (photo) =>
             photo &&
-            !photo.startsWith("http://") &&
-            !photo.startsWith("https://"),
+            !isRemoteUrl(photo),
         );
 
         if (hasLocalPhotos) {
@@ -622,13 +588,12 @@ const Review = () => {
           const localPhotos = photos.filter(
             (photo) =>
               photo &&
-              !photo.startsWith("http://") &&
-              !photo.startsWith("https://"),
+              !isRemoteUrl(photo),
           );
           const existingUrls = photos.filter(
             (photo) =>
               photo &&
-              (photo.startsWith("http://") || photo.startsWith("https://")),
+              isRemoteUrl(photo),
           );
 
           console.log(
@@ -645,8 +610,8 @@ const Review = () => {
             const uploadResult = await listingService.uploadImages(localPhotos);
 
             if (uploadResult.success && uploadResult.images) {
-              // Combine existing URLs with newly uploaded ones
-              propertyImages = [...existingUrls, ...uploadResult.images];
+              // Keep the host's order (photos[0] is the cover) by swapping each local URI in place
+              propertyImages = replaceLocalWithUploaded(photos, uploadResult.images);
               console.log(
                 "✅ [Review] Images uploaded successfully:",
                 propertyImages.length,
@@ -695,7 +660,7 @@ const Review = () => {
       const allAmenities = formatAmenitiesList(selectedAmenities, customAmenities);
 
       // Convert house rules (array or object) to string for backend display
-      const houseRulesLabels = convertHouseRulesToLabels(mergedData.houseRules);
+      const houseRulesLabels = formatHouseRules(mergedData.houseRules);
       const houseRulesString = houseRulesLabels.join(", ");
 
 
@@ -727,13 +692,14 @@ const Review = () => {
         country: mergedData.country || "Nigeria",
         postalCode: mergedData.postalCode || "",
         amenities: allAmenities,
-        regulations: convertHouseRulesToLabels(mergedData.houseRules), // Add regulations array
+        regulations: houseRulesLabels,
         propertyImages: propertyImages, // Use uploaded image URLs instead of local photos
         propertyVideos: propertyVideos || [],
         price: parsePrice(mergedData.price),
         pricingPeriod: mergedData.pricingPeriod || "night",
         securityDeposit: parsePrice(mergedData.securityDeposit ?? mergedData.cautionFee),
         cautionFee: parsePrice(mergedData.securityDeposit ?? mergedData.cautionFee),
+        ...buildLocationFields(mergedData),
         serviceCharge: parsePrice(mergedData.serviceCharge),
         cleaningFee: parsePrice(mergedData.cleaningFee),
         instantBooking:
@@ -743,7 +709,7 @@ const Review = () => {
           mergedData.availableNow === "true" ||
           mergedData.availableNow === true,
         houseRules: houseRulesString, // Use converted string format
-        additionalRules: mergedData.additionalRules || "",
+        additionalRules: normalizeAdditionalRulesText(mergedData.additionalRules),
         furnishing: mergedData.furnishing || "",
         titleType: mergedData.titleType || "",
         rentalPurpose: mergedData.rentalPurpose || "",
@@ -776,8 +742,11 @@ const Review = () => {
       });
 
       // Step 3: Create or Update listing with image URLs
+      const syncedDraftId = !isEditing && isServerId(mergedData._id) ? mergedData._id : null;
       let result;
-      if (isEditing && editingListingId) {
+      if (syncedDraftId) {
+        result = await listingService.updateListing(syncedDraftId, listingData);
+      } else if (isEditing && editingListingId) {
         console.log("📝 [Review] Updating existing listing:", editingListingId);
         result = await listingService.updateListing(
           editingListingId,
@@ -791,7 +760,10 @@ const Review = () => {
       console.log("📥 [Review] API response:", result);
 
       if (result && (result.success || result._id || result.listing?._id)) {
-        const listingId = result.listing?._id || result.listing?.id || result._id || result.listingId || editingListingId;
+        const listingId = result.listing?._id || result.listing?.id || result._id || result.listingId || editingListingId || syncedDraftId;
+        ["hostListings", "exploreListings", "myListingsCount", "hostDashboardSnapshot", "listing"].forEach((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        );
 
         // Clear the draft
         try {
@@ -835,6 +807,8 @@ const Review = () => {
       console.error("❌ [Review] Unexpected error during submission:", error);
       toastService.showError("An unexpected error occurred. Please try again.");
       setIsSubmitting(false);
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -1308,8 +1282,7 @@ const Review = () => {
             {/* Standard House Rules */}
             {!!mergedData.houseRules && (
               <View style={styles.rulesContainer}>
-                {convertHouseRulesToLabels(mergedData.houseRules)
-                  .filter(Boolean) // Ensure no null/undefined values
+                {formatHouseRules(mergedData.houseRules)
                   .map((rule, index) => (
                     <View key={index} style={styles.ruleItem}>
                       <View style={styles.ruleDot} />
@@ -1325,9 +1298,12 @@ const Review = () => {
                 <Text style={styles.additionalRulesLabel}>
                   Additional Rules:
                 </Text>
-                <Text style={[styles.additionalRulesText, Platform.OS === "web" && {whiteSpace:"pre-wrap"}]}>
-                  {String(mergedData.additionalRules || "")}
-                </Text>
+                {formatAdditionalRules(mergedData.additionalRules).map((rule, index) => (
+                  <View key={index} style={styles.ruleItem}>
+                    <View style={styles.ruleDot} />
+                    <Text style={styles.ruleText}>{rule}</Text>
+                  </View>
+                ))}
               </View>
             )}
           </View>

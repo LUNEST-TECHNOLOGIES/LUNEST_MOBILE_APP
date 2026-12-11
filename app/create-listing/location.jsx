@@ -11,7 +11,8 @@ import {
   MapPin, 
   Plus, 
   PlusCircle, 
-  Trash2 
+  Trash2,
+  ChevronDown,
 } from "lucide-react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -92,6 +93,15 @@ const Location = () => {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [userCoords, setUserCoords] = useState(null);
   const [propertyCoords, setPropertyCoords] = useState(null);
+
+  // Move the existing map to new coordinates instead of remounting it
+  useEffect(() => {
+    if (!propertyCoords) return;
+    mapRef.current?.animateToRegion?.(
+      { latitude: propertyCoords.lat, longitude: propertyCoords.lon, latitudeDelta: 0.01, longitudeDelta: 0.01 },
+      350,
+    );
+  }, [propertyCoords]);
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [showCountryModal, setShowCountryModal] = useState(false);
   const [showStateModal, setShowStateModal] = useState(false);
@@ -615,16 +625,7 @@ const Location = () => {
                     },
                     textInput: {
                       height: 50,
-                      borderRadius: 12,
-                      borderWidth: 1.5,
-                      borderColor: "#E5E5E5",
-                      paddingHorizontal: 16,
-                      paddingVertical: 0,
-                      fontSize: 14,
-                      color: "#000000",
-                      backgroundColor: "#FAFAFA",
                       margin: 0,
-                      lineHeight: 50,
                     },
                     listView: {
                       backgroundColor: "#FFFFFF",
@@ -690,14 +691,14 @@ const Location = () => {
           </View>
           <View style={[styles.inputGroup, { flex: 1 }]}>
             <Text style={styles.inputLabel}>State *</Text>
-            {country === 'Nigeria' ? <Pressable accessibilityRole="button" accessibilityLabel={`State: ${state || 'Select state'}`} style={[styles.textInput,styles.countryPicker]} onPress={()=>setShowStateModal(true)}><Text style={{color:state?'#000000':'#999999'}}>{state || 'Select state'}</Text></Pressable>
+            {country === 'Nigeria' ? <Pressable accessibilityRole="button" accessibilityLabel={`State: ${state || 'Select state'}`} style={[styles.textInput,styles.countryPicker]} onPress={()=>setShowStateModal(true)}><Text numberOfLines={1} style={[styles.pickerText,{color:state?'#000000':'#999999'}]}>{state || 'Select state'}</Text><ChevronDown size={18} color="#667085" /></Pressable>
               : <TextInput accessibilityLabel="State or region" style={styles.textInput} value={state} onChangeText={text=>updateLocation({state:text})} placeholder="Enter state or region" />}
           </View>
         </View>
 
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>{country === 'Nigeria' ? 'Local government area (LGA) *' : 'District / local authority'}</Text>
-          {country === 'Nigeria' ? <Pressable accessibilityRole="button" accessibilityLabel={`Local government area: ${lga || 'Select LGA'}`} accessibilityState={{disabled:!state}} disabled={!state} style={[styles.textInput,styles.countryPicker,!state&&{opacity:.55}]} onPress={()=>setShowLgaModal(true)}><Text style={{color:lga?'#000000':'#999999'}}>{lga || (state?'Select LGA':'Select a state first')}</Text></Pressable>
+          {country === 'Nigeria' ? <Pressable accessibilityRole="button" accessibilityLabel={`Local government area: ${lga || 'Select LGA'}`} accessibilityState={{disabled:!state}} disabled={!state} style={[styles.textInput,styles.countryPicker,!state&&{opacity:.55}]} onPress={()=>setShowLgaModal(true)}><Text numberOfLines={1} style={[styles.pickerText,{color:lga?'#000000':'#999999'}]}>{lga || (state?'Select LGA':'Select a state first')}</Text><ChevronDown size={18} color="#667085" /></Pressable>
             : <TextInput accessibilityLabel="District or local authority" style={styles.textInput} value={lga} onChangeText={text=>updateLocation({lga:text})} placeholder="Optional" />}
         </View>
 
@@ -706,10 +707,13 @@ const Location = () => {
           <View style={[styles.inputGroup, { flex: 1 }]}>
             <Text style={styles.inputLabel}>Country</Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Country: ${country}`}
               style={[styles.textInput, styles.countryPicker]}
               onPress={() => setShowCountryModal(true)}
             >
-              <Text style={{ color: "#000000" }}>{country}</Text>
+              <Text numberOfLines={1} style={[styles.pickerText, { color: "#000000" }]}>{country}</Text>
+              <ChevronDown size={18} color="#667085" />
             </Pressable>
           </View>
           <View style={[styles.inputGroup, { flex: 1 }]}>
@@ -731,7 +735,6 @@ const Location = () => {
           <View style={styles.mapContainer}>
             {propertyCoords && MapView ? (
               <MapView
-                key={`map-${propertyCoords.lat}-${propertyCoords.lon}`}
                 ref={mapRef}
                 style={styles.map}
                 provider={PROVIDER_GOOGLE}
@@ -754,7 +757,7 @@ const Location = () => {
                   onDragEnd={(e) => {
                     const { latitude, longitude } = e.nativeEvent.coordinate;
                     setPropertyCoords({ lat: latitude, lon: longitude });
-                    saveDraftData({ latitude, longitude, currentStep: 4 });
+                    updateLocation({ latitude, longitude });
                   }}
                 />
               </MapView>
@@ -1136,8 +1139,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E5E5E5",
     paddingHorizontal: 16,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
     backgroundColor: "#FAFAFA",
+  },
+  pickerText: {
+    flex: 1,
+    fontSize: 14,
   },
   detectLocationButton: {
     marginTop: 10,
@@ -1152,7 +1162,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8F9FA",
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   mapHelpText: {
     fontSize: 12,
@@ -1195,17 +1205,24 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 1,
   },
+  // Same look as the other location fields. No lineHeight: on iOS/Android a
+  // lineHeight on TextInput pushes the text off-centre and clips it.
   googlePlacesInput: {
-    height: 44,
+    height: 50,
     borderRadius: 12,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: "#E5E5E5",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingLeft: 16,
+    paddingRight: 44, // room for the search spinner
+    paddingTop: 0,
+    paddingBottom: 0,
     fontSize: 14,
     color: "#000000",
     backgroundColor: "#FAFAFA",
-    width: '100%',
+    width: "100%",
+    textAlignVertical: "center",
+    includeFontPadding: false,
+    ...(Platform.OS === "web" ? { outlineStyle: "none" } : null),
   },
   suggestionRow: {
     flexDirection: 'row',

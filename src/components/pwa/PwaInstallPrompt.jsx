@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useSegments } from 'expo-router';
+import { useProductTour } from '../../context/ProductTourContext';
 import {
   View,
   Text,
@@ -71,11 +73,40 @@ const CloseIcon = ({ size = 18, color = "#888888" }) => (
 export default function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isIOS, setIsIOS] = useState(false);
+  // `wanted`: the browser/OS allows an install prompt. `isVisible`: actually shown.
+  // The prompt only appears on a calm main screen (guest Home / host Dashboard),
+  // never over login, onboarding, KYC, permission dialogs or the app tour.
+  const [wanted, setWanted] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const [forced, setForced] = useState(false); // opened by a button: no screen rules
+  const segments = useSegments();
+  const { tourState } = useProductTour();
+  const onCalmScreen =
+    (segments[0] === '(tabs)' || segments[0] === '(host-tabs)') &&
+    (!segments[1] || segments[1] === 'index');
+  const tourRunning = tourState === 'in_progress';
+
+  useEffect(() => {
+    if (!wanted || isVisible) return undefined;
+    if (!onCalmScreen || tourRunning) return undefined;
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('lunest_pwa_prompt_shown')) return undefined;
+    // Let the person settle on the screen first; leaving it cancels the timer.
+    const timer = setTimeout(() => {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('lunest_pwa_prompt_shown', '1');
+      setIsVisible(true);
+    }, 12000);
+    return () => clearTimeout(timer);
+  }, [wanted, isVisible, onCalmScreen, tourRunning]);
+
+  // Hide it if the person navigates away (e.g. to login after logout) or a tour starts.
+  useEffect(() => {
+    if (isVisible && !forced && (!onCalmScreen || tourRunning)) setIsVisible(false);
+  }, [isVisible, forced, onCalmScreen, tourRunning]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.triggerPwaInstallPrompt = () => {
+        setForced(true);
         setIsVisible(true);
       };
     }
@@ -116,11 +147,8 @@ export default function PwaInstallPrompt() {
     setIsIOS(isIosDevice);
 
     if (isIosDevice) {
-      // Delay showing iOS prompt slightly so user sees the app first
-      const timer = setTimeout(() => {
-        setIsVisible(true);
-      }, 2500);
-      return () => clearTimeout(timer);
+      setWanted(true); // shown later, on Home/Dashboard only
+      return undefined;
     }
 
     // Listen for Android / Chrome beforeinstallprompt event
@@ -130,7 +158,7 @@ export default function PwaInstallPrompt() {
       if (typeof window !== 'undefined') {
         window.deferredPrompt = e;
       }
-      setIsVisible(true);
+      setWanted(true); // shown later, on Home/Dashboard only
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -157,6 +185,8 @@ export default function PwaInstallPrompt() {
 
   const handleDismiss = () => {
     setIsVisible(false);
+    setForced(false);
+    setWanted(false);
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('lunest_pwa_prompt_dismissed', Date.now().toString());
     }
@@ -165,7 +195,7 @@ export default function PwaInstallPrompt() {
   if (!isVisible) return null;
 
   return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject,{zIndex:9000}]}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill,{zIndex:9000}]}>
       <View pointerEvents="box-none" style={styles.overlay}>
         <View style={styles.bannerContainer}>
           {/* Header */}

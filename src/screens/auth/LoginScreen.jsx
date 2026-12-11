@@ -263,6 +263,10 @@ const LoginScreen = ({ onBack, onSignup, onForgotPassword, onLoginSuccess }) => 
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
+                autoCorrect={false}
+                spellCheck={false}
+                textContentType="emailAddress"
+                importantForAutofill="yes"
               />
               {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
             </View>
@@ -278,6 +282,10 @@ const LoginScreen = ({ onBack, onSignup, onForgotPassword, onLoginSuccess }) => 
                   onChangeText={(value) => handleFieldChange('password', value, setPassword)}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  textContentType={showPassword ? 'none' : 'password'}
+                  importantForAutofill="yes"
                 />
                 <TouchableOpacity
                   style={styles.eyeButton}

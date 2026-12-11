@@ -18,6 +18,7 @@ import {
     View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { invalidateCache } from "../src/hooks/useCachedFetch";
 import bookingService from "../src/services/bookingService";
 import notificationService from "../src/services/notificationService";
 import paymentService from "../src/services/paymentService";
@@ -133,12 +134,11 @@ export default function PaymentCallbackScreen() {
       cancelled = ["CANCELLED", "EXPIRED"].includes(String(latest?.booking?.status || "").toUpperCase());
     }
     if (!cancelled) throw new Error(cancellation?.message || "The booking cancellation was not confirmed.");
+    invalidateCache("bookings:guestBookings");
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["bookings"] }),
-      queryClient.invalidateQueries({ queryKey: ["bookings:guestBookings"] }),
       queryClient.invalidateQueries({ queryKey: ["listing"] }),
-      queryClient.invalidateQueries({ queryKey: ["listings"] }),
       queryClient.invalidateQueries({ queryKey: ["exploreListings"] }),
+      queryClient.invalidateQueries({ queryKey: ["myBookingsCount"] }),
     ]);
   }, [getStoredContext, params.bookingId, queryClient]);
 
@@ -177,7 +177,8 @@ export default function PaymentCallbackScreen() {
         queryClient.invalidateQueries({ queryKey: ["walletInfo"] });
         queryClient.invalidateQueries({ queryKey: ["userProfile"] });
         queryClient.invalidateQueries({ queryKey: ["transactions"] });
-        queryClient.invalidateQueries({ queryKey: ["bookings"] });
+        invalidateCache("bookings:guestBookings");
+        queryClient.invalidateQueries({ queryKey: ["myBookingsCount"] });
         await queryClient.refetchQueries({ queryKey: ["walletInfo"] });
 
         const context = await getStoredContext();

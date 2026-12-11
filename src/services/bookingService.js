@@ -256,7 +256,7 @@ class BookingService {
    * @param {Object} filters - Optional filters (status, date range, etc.)
    * @returns {Promise<Array>} Array of guest's own bookings only
    */
-  async fetchGuestBookings(filters = {}) {
+  async fetchGuestBookings(filters = {}, { silent = false } = {}) {
     console.log(
       "📋 [BookingService] Fetching GUEST bookings (guest-specific)...",
     );
@@ -265,7 +265,7 @@ class BookingService {
     try {
       const token = await authService.getToken();
       if (!token) {
-        console.error("❌ [BookingService] No auth token available");
+        if (!silent) console.warn("[BookingService] No auth token available");
         return {
           success: false,
           bookings: [],
@@ -283,6 +283,7 @@ class BookingService {
       console.log("[BookingService] Request payload:", JSON.stringify(filters));
 
       const response = await apiClient.post(endpoint, filters, {
+        silent,
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -313,10 +314,7 @@ class BookingService {
         bookings: bookings,
       };
     } catch (error) {
-      console.error(
-        "❌ [BookingService] Error fetching guest bookings:",
-        error,
-      );
+      if (!silent) console.warn("[BookingService] Error fetching guest bookings:", error?.message);
       const categorized = NetworkErrorHandler.categorizeError(error);
       return {
         success: false,

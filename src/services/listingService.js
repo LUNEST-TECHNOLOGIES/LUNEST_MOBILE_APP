@@ -550,7 +550,7 @@ class ListingService {
     logService.logInfo("Fetching host listings");
     try {
       // axiosInstance handles token injection automatically via interceptors
-      const response = await axiosInstance.post("/v1/listings/my-listings", {});
+      const response = await axiosInstance.post("/v1/listings/my-listings", {}, { retryOnNetworkError: true });
 
       const listings = response.data?.body || response.data?.data || [];
 
@@ -563,7 +563,6 @@ class ListingService {
         listings: listings,
       };
     } catch (error) {
-      console.error("[ListingService] Error fetching user listings:", error);
       const categorized = NetworkErrorHandler.categorizeError(error);
       
       logService.logError("Failed to fetch host listings", {
@@ -1009,6 +1008,10 @@ class ListingService {
           }
         };
         xhr.onerror = () => reject(new Error("S3 PUT network error"));
+        // Without a timeout a stalled connection leaves the tile stuck at 95% forever.
+        xhr.timeout = 90000;
+        xhr.ontimeout = () => reject(new Error("S3 PUT timed out"));
+        xhr.onabort = () => reject(new Error("S3 PUT aborted"));
         xhr.send(imageBlob);
       });
 
@@ -1181,6 +1184,10 @@ class ListingService {
           }
         };
         xhr.onerror = () => reject(new Error("S3 PUT network error"));
+        // Without a timeout a stalled connection leaves the tile stuck at 95% forever.
+        xhr.timeout = 600000;
+        xhr.ontimeout = () => reject(new Error("S3 PUT timed out"));
+        xhr.onabort = () => reject(new Error("S3 PUT aborted"));
         xhr.send(videoBlob);
       });
 

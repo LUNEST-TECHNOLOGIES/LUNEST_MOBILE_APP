@@ -12,8 +12,9 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Video as AVVideo, ResizeMode } from "expo-av";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { ChevronLeft } from "lucide-react-native";
+import { formatAdditionalRules, formatHouseRules } from "../src/utils/houseRules";
 import { formatAmenitiesList, formatAmenityLabel } from "../src/utils/amenityUtils";
 
 // Status color configurations
@@ -83,65 +84,6 @@ const safeParseArray = (value, defaultValue = []) => {
   }
 };
 
-// House Rules mapping (aligned with house-rules.jsx HOUSE_RULES)
-const HOUSE_RULES_MAP = {
-  no_smoking: "No Smoking",
-  no_pets: "No Pets",
-  no_parties: "No Parties or Events",
-  quiet_hours: "Quiet Hours (10 PM - 8 AM)",
-  no_unregistered: "No Unregistered Guests",
-  no_shoes: "No Shoes Inside",
-  no_cooking: "No Cooking",
-  recycling: "Recycling Required",
-};
-
-const RULES_ARRAY_FALLBACK = [
-  "No Smoking",
-  "No Pets",
-  "No Parties or Events",
-  "Quiet Hours (10 PM - 8 AM)",
-  "No Unregistered Guests",
-  "No Shoes Inside",
-  "No Cooking",
-  "Recycling Required",
-];
-
-// Helper function to convert house rule IDs to readable labels
-const convertRegulationsToLabels = (regulations) => {
-  if (!regulations) return [];
-  const list = Array.isArray(regulations) ? regulations : [regulations];
-
-  return list
-    .map((regulation) => {
-      if (regulation === null || regulation === undefined) return null;
-      const stringRegulation = String(regulation).trim();
-      if (!stringRegulation) return null;
-
-      // Direct map match
-      if (HOUSE_RULES_MAP[stringRegulation]) {
-        return HOUSE_RULES_MAP[stringRegulation];
-      }
-
-      // Numeric index match (e.g., 0, 1, 2)
-      if (/^\d+$/.test(stringRegulation)) {
-        const index = parseInt(stringRegulation, 10);
-        if (RULES_ARRAY_FALLBACK[index]) {
-          return RULES_ARRAY_FALLBACK[index];
-        }
-        return null; // Skip invalid numeric strings
-      }
-
-      // If it's already a descriptive label string
-      if (stringRegulation.length > 3) {
-        return stringRegulation
-          .replace(/_/g, " ")
-          .replace(/\b\w/g, (l) => l.toUpperCase());
-      }
-
-      return null;
-    })
-    .filter(Boolean); // Remove null, undefined, empty values
-};
 
 import configService from "../src/services/configService";
 import listingService from "../src/services/listingService";
@@ -220,11 +162,21 @@ const ListingPreview = () => {
               .map((v) => convertMediaItem(v, "video"))
               .filter(Boolean);
 
-            const processedImages = (Array.isArray(rawImages) ? rawImages : [rawImages])
-              .map((img) => convertMediaItem(img, "photo"))
+            const processedFromPhotos = (Array.isArray(rawImages) ? rawImages : [rawImages])
+              .map((img) => convertMediaItem(img))
               .filter(Boolean);
 
-            const combinedMedia = [...processedVideos, ...processedImages];
+            const photoItems = processedFromPhotos.filter((item) => item.type !== "video");
+            const videoItems = [
+              ...processedFromPhotos.filter((item) => item.type === "video"),
+              ...processedVideos,
+            ];
+            const seenMedia = new Set();
+            const combinedMedia = [...photoItems, ...videoItems].filter((item) => {
+              if (!item?.url || seenMedia.has(item.url)) return false;
+              seenMedia.add(item.url);
+              return true;
+            });
 
             // Build location string
             const locationCity =
@@ -260,16 +212,13 @@ const ListingPreview = () => {
                 listing.amenities || listing.selectedAmenities || [],
                 listing.customAmenities || []
               ),
-              regulations: convertRegulationsToLabels(
-                listing.regulations || [],
-              ),
+              regulations: formatHouseRules(listing.regulations, listing.houseRules),
               landmarks: listing.landmarks || [],
               features: listing.features || [],
               images: combinedMedia.map((m) => m.url),
               media: combinedMedia,
               status: listing.status ? listing.status.toUpperCase() : "PENDING",
-              houseRules: listing.houseRules || "",
-              additionalRules: listing.additionalRules || "",
+              additionalRules: formatAdditionalRules(listing.additionalRules),
               checkInTime: listing.checkInTime || "",
               checkOutTime: listing.checkOutTime || "",
               securityDeposit: listing.securityDeposit || 0,
@@ -345,10 +294,17 @@ const ListingPreview = () => {
             ? [params.video]
             : [];
 
-      const mediaFallback = [
+      const photoFallback = rawPhotosFallback
+        .map((p) => ({ type: isVideoMedia(p) ? "video" : "photo", url: typeof p === "string" ? p : p?.url || p?.uri || "" }))
+        .filter((m) => m.url);
+      const videoFallback = [
         ...rawVideosFallback.map((v) => ({ type: "video", url: typeof v === "string" ? v : v?.url || v?.uri || "" })),
-        ...rawPhotosFallback.map((p) => ({ type: isVideoMedia(p) ? "video" : "photo", url: typeof p === "string" ? p : p?.url || p?.uri || "" })),
+        ...photoFallback.filter((m) => m.type === "video"),
       ].filter((m) => m.url);
+      const mediaFallback = [
+        ...photoFallback.filter((m) => m.type !== "video"),
+        ...videoFallback,
+      ];
 
       return {
         title: params.title || params.propertyName || "Untitled Property",
@@ -366,17 +322,14 @@ const ListingPreview = () => {
           safeParseArray(params.amenities, []),
           safeParseArray(params.customAmenities, [])
         ),
-        regulations: convertRegulationsToLabels(
-          safeParseArray(params.regulations, []),
-        ),
+        regulations: formatHouseRules(safeParseArray(params.regulations, []), params.houseRules),
         landmarks: safeParseArray(params.landmarks, []),
         features: safeParseArray(params.features, []),
         media: mediaFallback,
         images: mediaFallback.map((m) => m.url),
         status: params.status || "PENDING",
         // Additional fields
-        houseRules: params.houseRules || "",
-        additionalRules: params.additionalRules || "",
+        additionalRules: formatAdditionalRules(params.additionalRules),
         checkInTime: params.checkInTime || "",
         checkOutTime: params.checkOutTime || "",
         securityDeposit: params.securityDeposit
@@ -404,6 +357,7 @@ const ListingPreview = () => {
         bathrooms: 0,
         amenities: [],
         regulations: [],
+        additionalRules: [],
         landmarks: [],
         features: [],
         media: [],
@@ -484,8 +438,8 @@ const ListingPreview = () => {
                           },
                         ]}
                       >
-                        <AVVideo
-                          source={{ uri: mediaItem.url }}
+                        <PreviewVideoPlayer
+                          uri={mediaItem.url}
                           style={[
                             styles.image,
                             { width: screenWidth },
@@ -495,10 +449,6 @@ const ListingPreview = () => {
                               height: "100%",
                             },
                           ]}
-                          useNativeControls={true}
-                          resizeMode={ResizeMode.CONTAIN}
-                          shouldPlay={false}
-                          isLooping={true}
                         />
                       </View>
                     );
@@ -743,20 +693,17 @@ const ListingPreview = () => {
           </View>
         )}
 
-        {/* Additional House Rules */}
-        {(listingData.houseRules || listingData.additionalRules) && (
+        {listingData.additionalRules?.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Additional Information</Text>
-            {listingData.houseRules ? (
-              <Text style={styles.sectionContent}>
-                {String(listingData.houseRules || "")}
-              </Text>
-            ) : null}
-            {listingData.additionalRules ? (
-              <Text style={[styles.sectionContent, { marginTop: 8 }]}>
-                {String(listingData.additionalRules || "")}
-              </Text>
-            ) : null}
+            <Text style={styles.sectionTitle}>Additional Rules</Text>
+            <View style={styles.listContainer}>
+              {listingData.additionalRules.map((rule, index) => (
+                <View key={index} style={styles.listItem}>
+                  <View style={styles.listDot} />
+                  <Text style={styles.listText}>{rule}</Text>
+                </View>
+              ))}
+            </View>
           </View>
         )}
 
@@ -1205,5 +1152,20 @@ const styles = StyleSheet.create({
     color: "#656565",
   },
 });
+
+const PreviewVideoPlayer = ({ uri, style }) => {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = true;
+  });
+
+  return (
+    <VideoView
+      player={player}
+      style={style}
+      contentFit="contain"
+      nativeControls={true}
+    />
+  );
+};
 
 export default ListingPreview;

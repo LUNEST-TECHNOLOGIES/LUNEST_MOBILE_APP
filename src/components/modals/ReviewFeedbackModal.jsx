@@ -5,6 +5,7 @@
  */
 
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState, useEffect } from "react";
 import {
@@ -36,6 +37,8 @@ const ReviewFeedbackModal = ({
   toastConfig = { type: 'SUCCESS', message: '' },
   onToastHide = () => {},
 }) => {
+  // Sheet sits on the bottom edge: pad by the real safe-area inset, not a fixed guess
+  const insets = useSafeAreaInsets();
   const [feedback, setFeedback] = useState("");
   const [images, setImages] = useState([]);
   const [currentRating, setCurrentRating] = useState(rating || 5.0);
@@ -142,6 +145,8 @@ const ReviewFeedbackModal = ({
       transparent
       animationType="slide"
       onRequestClose={handleClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       {/* Backdrop */}
       <Pressable style={styles.backdrop} onPress={handleClose} />
@@ -151,7 +156,7 @@ const ReviewFeedbackModal = ({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.keyboardView}
       >
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
           {/* Handle bar */}
           <View style={styles.handleRow}>
             <View style={styles.handle} />
@@ -304,7 +309,7 @@ const ReviewFeedbackModal = ({
 
 const styles = StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.45)",
   },
   keyboardView: {
@@ -315,7 +320,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingBottom: Platform.OS === "ios" ? 50 : 30, // Increased for safe area
     maxHeight: "90%", // Increased from 85%
     minHeight: 450, // Increased from 400
   },

@@ -1,4 +1,8 @@
+import { Platform } from "react-native";
 import apiClient from "./apiClient";
+
+// Public share domain for referral links from the iOS/Android apps.
+const PUBLIC_REFERRAL_DOMAIN = "https://lunest.app";
 
 const referralService = {
   /**
@@ -85,11 +89,15 @@ const referralService = {
    * @returns {string}
    */
   generateReferralLink(referralCode) {
-    // Use the backend redirector for cross-platform sharing
-    // In dev: http://192.168.0.200:3000/join/CODE
-    // In prod: https://lunest.app/join/CODE
-    const APP_CONFIG = require("../config/appConfig").default;
-    return `${APP_CONFIG.REFERRAL_DOMAIN}/join/${referralCode || ""}`;
+    const code = encodeURIComponent(String(referralCode || "").trim());
+    // Web app / PWA: keep the domain the person is using and append the code,
+    // e.g. https://home.lunest.app/signup?ref=CODE (useReferralTracker reads ?ref).
+    if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.origin) {
+      return `${window.location.origin}/signup?ref=${code}`;
+    }
+    // iOS / Android: always the public lunest.app link (never the API host),
+    // which opens the app if installed or sends to the store with the code.
+    return `${PUBLIC_REFERRAL_DOMAIN}/join/${code}`;
   },
 
   // ─── Points / Loyalty ──────────────────────────────────────

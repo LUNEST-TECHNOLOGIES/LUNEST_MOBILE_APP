@@ -35,9 +35,16 @@ const CARD_HEIGHT = 180;
  * @param {function} onPress - Callback when card is pressed
  * @param {function} onFavoritePress - Callback when favorite is pressed
  */
+// Short amenity label for the one-line row: "Wi-Fi Internet" -> "Wi-Fi", "Walk-in closet" -> "Walk-in".
+const shortAmenity = (label) => {
+  const first = String(label).trim().split(/\s+/)[0] || "";
+  return first.length > 10 ? `${first.slice(0, 9)}…` : first;
+};
+
 const PropertyCard = ({
   id,
   image,
+  imageFallbacks = [],
   title = "",
   location = "",
   price = 0,
@@ -56,40 +63,37 @@ const PropertyCard = ({
 }) => {
   const [localFavorite, setLocalFavorite] = useState(isFavorite);
   const favorite = onFavoritePress ? isFavorite : localFavorite;
-  const [imageError, setImageError] = useState(false);
+  const [imageIndex, setImageIndex] = useState(0);
 
   // Sync internal state with prop when it changes (e.g., from bookmarkMap updates)
   useEffect(() => {
     setLocalFavorite(isFavorite);
   }, [isFavorite]);
 
-  useEffect(() => {
-    setImageError(false);
-  }, [image]);
+  // Reset only when the actual photo links change, not when the parent rebuilds
+  // the same links as new objects (that made the card reload and flicker).
+  const imageKey = [image, ...imageFallbacks]
+    .map((item) => (typeof item === "string" ? item : item?.uri || item?.url || String(item ?? "")))
+    .join("|");
+  useEffect(() => setImageIndex(0), [imageKey]);
 
   // Get image source - handles string URLs, require(), and null
-  const getImageSource = () => {
-    if (imageError || !image) {
-      console.log(`[PropertyCard ${id}] No image source:`, { imageError, hasImage: !!image });
-      return null;
+  const imageCandidates = [image, ...imageFallbacks].filter(Boolean);
+  const getImageSource = (candidate) => {
+    if (!candidate) return null;
+    if (typeof candidate === "number") return candidate;
+    if (typeof candidate === "string") {
+      const uri = resolveImageUrlSync(candidate, configService.getBaseURLSync());
+      return uri ? { uri } : null;
     }
-    
-    const baseUrl = configService.getBaseURLSync();
-    
-    if (typeof image === "string") {
-      const resolved = resolveImageUrlSync(image, baseUrl);
-      console.log(`[PropertyCard ${id}] Resolved string image:`, resolved?.substring(0, 50));
-      return resolved ? { uri: resolved } : null;
+    if (candidate.uri) return candidate;
+    if (candidate.url || candidate.path || candidate.filename || candidate.fileName) {
+      const uri = resolveImageUrlSync(candidate, configService.getBaseURLSync());
+      return uri ? { uri } : null;
     }
-    
-    if (image.uri) {
-      console.log(`[PropertyCard ${id}] Using image.uri:`, image.uri.substring(0, 50));
-      return image;
-    }
-    
-    console.log(`[PropertyCard ${id}] Returning image object directly`);
-    return image;
+    return candidate;
   };
+  const imageSource = getImageSource(imageCandidates[imageIndex]);
 
   const handleFavoritePress = () => {
     if (!onFavoritePress) setLocalFavorite(!favorite);
@@ -131,15 +135,15 @@ const PropertyCard = ({
     >
       {/* Property Image - Only render if image exists */}
       <View style={styles.imageBackground}>
-        {getImageSource() ? (
+        {imageSource ? (
           <Image
-            source={getImageSource()}
+            source={imageSource}
             style={styles.image}
             contentFit="cover"
             priority="high"
             transition={200}
             cachePolicy="memory-disk"
-            onError={() => setImageError(true)}
+            onError={() => setImageIndex((index) => Math.min(index + 1, imageCandidates.length))}
           />
         ) : (
           <View style={[styles.image, styles.noImageContainer]}>
@@ -195,7 +199,7 @@ const PropertyCard = ({
                 const Icon = getAmenityIcon("bedroom");
                 return <Icon size={12} color="#4B5563" strokeWidth={2.5} />;
               })()}
-              <Text style={styles.detailText}>{bedrooms} Bedroom</Text>
+              <Text style={styles.detailText} numberOfLines={1}>{bedrooms} bed</Text>
             </View>
           )}
           {Number(bathrooms) > 0 && (
@@ -204,7 +208,7 @@ const PropertyCard = ({
                 const Icon = getAmenityIcon("bathroom");
                 return <Icon size={12} color="#4B5563" strokeWidth={2.5} />;
               })()}
-              <Text style={styles.detailText}>{bathrooms} Bathroom</Text>
+              <Text style={styles.detailText} numberOfLines={1}>{bathrooms} bath</Text>
             </View>
           )}
           
@@ -214,9 +218,9 @@ const PropertyCard = ({
              if (!label) return null;
              const IconComponent = getAmenityIcon(label);
              return (
-               <View key={index} style={styles.detailItem}>
+               <View key={index} style={[styles.detailItem, styles.detailItemShrink]}>
                  <IconComponent size={12} color="#4B5563" strokeWidth={2.5} />
-                 <Text style={styles.detailText}>{label}</Text>
+                 <Text style={[styles.detailText, styles.detailTextShrink]} numberOfLines={1}>{shortAmenity(label)}</Text>
                </View>
              );
           })}
@@ -245,16 +249,11 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    overflow: "hidden",
     marginRight: 0, // Remove margin, use gap in parent
     marginLeft: 0,
-    // iOS shadow
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    // Android shadow
-    elevation: 3,
+    // Subtle elevation, same on iOS, Android and web. No overflow: hidden here,
+    // or the shadow is clipped; the image area rounds its own top corners.
+    boxShadow: "0px 2px 10px rgba(16, 24, 40, 0.08)",
     // Subtle border for better differentiation (iOS & Android)
     borderWidth: 1,
     borderColor: "rgba(0, 0, 0, 0.06)",
@@ -267,11 +266,13 @@ const styles = StyleSheet.create({
     width: "100%",
     height: CARD_HEIGHT * 0.6,
     overflow: "hidden",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     backgroundColor: "#F5F5F5",
     position: "relative",
   },
   image: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   noImageContainer: {
     backgroundColor: "#E8E8E8", // Gray background when no image
@@ -310,21 +311,22 @@ const styles = StyleSheet.create({
     borderRadius: 15,
   },
   detailsContainer: {
-    padding: 12,
-    gap: 4,
-    // Add a minimum height so cards with 1-line titles match cards with 2-line titles
-    minHeight: Math.max(90, CARD_HEIGHT * 0.4), 
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+    // Same height whether the title takes one line or two
+    minHeight: 84,
     justifyContent: "space-between",
     flex: 1, // Let it fill remaining space
   },
   title: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: "#292929",
-    // Fix line height to calculate exact spacing for 2 lines
-    lineHeight: 18,
-    minHeight: 36, // 18 * 2 exactly supports 2 lines layout
-    maxHeight: 36, // Enforce 2 lines max height
+    // Fixed line height so two lines always take the same space
+    lineHeight: 17,
+    minHeight: 34, // 17 * 2
+    maxHeight: 34, // never more than 2 lines
     flexShrink: 1, // Allow text to shrink/wrap
     flexWrap: "wrap",
     width: "100%",
@@ -343,9 +345,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 4,
-    marginBottom: 4,
-    flexWrap: 'wrap',
+    marginTop: 2,
+    // One straight line: never wrap, the amenity label shrinks instead
+    flexWrap: "nowrap",
+    overflow: "hidden",
+  },
+  detailItemShrink: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  detailTextShrink: {
+    flexShrink: 1,
   },
   detailItem: {
     flexDirection: "row",
@@ -363,10 +373,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 4,
+    marginTop: 2,
   },
   price: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
     color: "#010135",
   },

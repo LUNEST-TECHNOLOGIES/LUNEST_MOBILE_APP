@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useCallback, useEffect, useRef } from "react";
+import { Platform, useWindowDimensions, View } from "react-native";
 import { useProductTour } from "../../context/ProductTourContext";
 
 /**
@@ -8,11 +8,12 @@ import { useProductTour } from "../../context/ProductTourContext";
  * Measures element bounds in screen coordinates and registers with ProductTourContext.
  */
 export const TourAnchor = ({ id, children, style, padding = 6 }) => {
-  const { registerAnchor, unregisterAnchor, tourState } = useProductTour();
+  const { registerAnchor, unregisterAnchor, tourState, currentStep } = useProductTour();
+  const isActiveTarget = currentStep?.anchorId === id;
   const elementRef = useRef(null);
   const { width, height } = useWindowDimensions();
 
-  const measureAndRegister = () => {
+  const measureAndRegister = useCallback(() => {
     if (!elementRef.current || !id) return;
 
     if (Platform.OS === "web") {
@@ -31,7 +32,7 @@ export const TourAnchor = ({ id, children, style, padding = 6 }) => {
             return;
           }
         }
-      } catch (e) {
+      } catch (_error) {
         // Fallback to measureInWindow
       }
     }
@@ -52,13 +53,24 @@ export const TourAnchor = ({ id, children, style, padding = 6 }) => {
         }
       });
     }
-  };
+  }, [elementRef, id, padding, registerAnchor]);
 
   useEffect(() => {
     // Measure on mount or when window size changes
     const timer = setTimeout(measureAndRegister, 150);
     return () => clearTimeout(timer);
-  }, [width, height, tourState]);
+  }, [width, height, tourState, isActiveTarget, id, measureAndRegister]);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return undefined;
+    const scheduleMeasure = () => requestAnimationFrame(measureAndRegister);
+    window.addEventListener("scroll", scheduleMeasure, true);
+    window.addEventListener("resize", scheduleMeasure);
+    return () => {
+      window.removeEventListener("scroll", scheduleMeasure, true);
+      window.removeEventListener("resize", scheduleMeasure);
+    };
+  }, [id, width, height, measureAndRegister]);
 
   useEffect(() => {
     return () => {

@@ -5,17 +5,40 @@
  * Supports web platform with canvas-based compression
  */
 
-import { Platform, Image as RNImage, NativeModules } from "react-native";
+import Constants from "expo-constants";
+import { Platform, Image as RNImage, NativeModules, TurboModuleRegistry } from "react-native";
 
-// react-native-compressor for native photo/video compression
-let NativeCompressor = null;
-if (Platform.OS !== "web") {
+// Expo Go does not ship react-native-compressor's native module; requiring it there
+// logs native-module errors. Only load it in dev/production builds where it is linked.
+const isExpoGo = Constants?.executionEnvironment === "storeClient";
+const loadNativeCompressor = () => {
+  if (Platform.OS === "web" || isExpoGo) return null;
+  const linked =
+    !!NativeModules.Compressor ||
+    !!NativeModules.VideoCompressor ||
+    !!TurboModuleRegistry?.get?.("Compressor");
+  if (!linked) return null;
   try {
-    NativeCompressor = require("react-native-compressor").Image;
-  } catch (e) {
-    console.log("📁 [ImageCompression] react-native-compressor not available");
+    return require("react-native-compressor");
+  } catch {
+    return null;
   }
-}
+};
+
+// Longest side kept for listing photos. 2048px is sharp on every phone/tablet screen.
+export const MAX_IMAGE_DIMENSION = 2048;
+// Quality steps tried in order until the image is under the size target.
+export const IMAGE_QUALITY_STEPS = [0.8, 0.65, 0.5, 0.4];
+// Photos smaller than this that also fit the dimension cap are uploaded untouched.
+export const SKIP_COMPRESSION_BELOW_BYTES = 600 * 1024;
+
+/** Resize keeping aspect ratio so the longest side is at most `maxDimension`. Returns null when no resize is needed. */
+export const computeResize = (width, height, maxDimension = MAX_IMAGE_DIMENSION) => {
+  if (!width || !height) return null;
+  const longest = Math.max(width, height);
+  if (longest <= maxDimension) return null;
+  return width >= height ? { width: maxDimension } : { height: maxDimension };
+};
 
 // Only import expo-file-system on native platforms
 let LegacyFileSystem = null;
@@ -90,50 +113,92 @@ class ImageCompressionService {
     return 0;
   }
 
-  /**
-   * Compress image on web using canvas
-   * @param {string} imageUri - URI of the image (blob URL or data URL)
-   * @param {number} quality - Compression quality (0-1)
-   * @returns {Promise<string>} - Compressed image data URL
-   */
-  async compressImageWeb(imageUri, quality = 0.8) {
+  /** Load an image element on web (blob:, data:, or http URL). */
+  loadWebImage(imageUri) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = "anonymous";
-
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          let { width, height } = img;
-
-          // Scale down if very large
-          const MAX_DIMENSION = 2048;
-          if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-            const scale = MAX_DIMENSION / Math.max(width, height);
-            width = Math.floor(width * scale);
-            height = Math.floor(height * scale);
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-
-          // Convert to JPEG with specified quality
-          const dataUrl = canvas.toDataURL("image/jpeg", quality);
-          resolve(dataUrl);
-        } catch (err) {
-          reject(err);
-        }
-      };
-
-      img.onerror = (err) => {
-        reject(new Error("Failed to load image for compression"));
-      };
-
+      img.decoding = "async";
+      img.onload = () => resolve(img);
+      // e.g. HEIC in Chrome/Firefox cannot be decoded by the browser.
+      img.onerror = () => reject(new Error("Browser could not decode this image"));
       img.src = imageUri;
     });
+  }
+
+  /** Encode a canvas to a JPEG Blob (falls back to toDataURL on very old browsers). */
+  encodeCanvas(canvas, quality) {
+    return new Promise((resolve, reject) => {
+      if (typeof canvas.toBlob === "function") {
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("Canvas encoding failed"))),
+          "image/jpeg",
+          quality,
+        );
+        return;
+      }
+      try {
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        const binary = atob(dataUrl.split(",")[1] || "");
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        resolve(new Blob([bytes], { type: "image/jpeg" }));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  /**
+   * Web / PWA compression: same policy as native — cap the longest side at
+   * MAX_IMAGE_DIMENSION and step JPEG quality down until it fits `maxSizeBytes`.
+   * Returns a blob: URL the upload code reads with fetch().
+   */
+  async compressImageOnWeb(imageUri, maxSizeBytes) {
+    const originalSize = await this.getFileSize(imageUri);
+    const original = { uri: imageUri, size: originalSize, compressed: false, originalSize };
+
+    let img;
+    try {
+      img = await this.loadWebImage(imageUri);
+    } catch (decodeError) {
+      console.log("ℹ️ [ImageCompression] Web decode unavailable, uploading original:", decodeError.message);
+      return original;
+    }
+
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const resize = computeResize(width, height);
+    if (!resize && originalSize > 0 && originalSize <= Math.min(maxSizeBytes, SKIP_COMPRESSION_BELOW_BYTES)) {
+      return original;
+    }
+
+    const scale = resize ? MAX_IMAGE_DIMENSION / Math.max(width, height) : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return original;
+    ctx.fillStyle = "#FFFFFF"; // transparent PNGs would otherwise turn black as JPEG
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    let best = null;
+    for (const quality of IMAGE_QUALITY_STEPS) {
+      const blob = await this.encodeCanvas(canvas, quality);
+      best = { blob, quality };
+      if (blob.size <= maxSizeBytes) break;
+    }
+    canvas.width = 0; // free canvas memory (important on mobile Safari PWAs)
+    canvas.height = 0;
+
+    if (!best || (!resize && originalSize > 0 && best.blob.size >= originalSize)) return original;
+
+    console.log(
+      `✅ [ImageCompression] web ${this.formatBytes(originalSize)} → ${this.formatBytes(best.blob.size)} (q=${best.quality})`,
+    );
+    return { uri: URL.createObjectURL(best.blob), size: best.blob.size, compressed: true, originalSize };
   }
 
   /**
@@ -147,200 +212,63 @@ class ImageCompressionService {
     try {
       const maxSizeBytes = maxSizeMB * 1024 * 1024; // Convert MB to bytes
 
-      // Web platform - use canvas-based compression
+      // Web + PWA (all browsers, incl. iOS Safari home-screen apps)
       if (Platform.OS === "web") {
-        console.log("🌐 [ImageCompression] Using web canvas compression");
-        try {
-          // Get original size
-          const originalSize = await this.getFileSize(imageUri);
-          console.log(
-            "🖼️ [ImageCompression] Original size:",
-            this.formatBytes(originalSize),
-          );
-
-          // If already under limit, return as-is
-          if (originalSize > 0 && originalSize <= maxSizeBytes) {
-            console.log("✅ [ImageCompression] Image already under limit");
-            return {
-              uri: imageUri,
-              size: originalSize,
-              compressed: false,
-            };
-          }
-
-          // Compress with canvas
-          let quality = 0.8;
-          let compressedUri = imageUri;
-          let compressedSize = originalSize;
-
-          // Try progressively lower quality
-          while (
-            (compressedSize > maxSizeBytes || compressedSize === 0) &&
-            quality > 0.2
-          ) {
-            compressedUri = await this.compressImageWeb(imageUri, quality);
-
-            // Estimate size from data URL (base64 is ~33% larger than binary)
-            const base64Part = compressedUri.split(",")[1];
-            const base64Length = base64Part ? base64Part.length : 0;
-            compressedSize = Math.floor(base64Length * 0.75);
-
-            console.log(
-              `📊 [ImageCompression] Web quality ${quality.toFixed(1)}: ~${this.formatBytes(compressedSize)}`,
-            );
-            quality -= 0.1;
-          }
-
-          console.log("✅ [ImageCompression] Web compression successful");
-          return {
-            uri: compressedUri,
-            size: compressedSize,
-            compressed: true,
-          };
-        } catch (webError) {
-          console.warn(
-            "⚠️ [ImageCompression] Web compression failed, using original:",
-            webError.message,
-          );
-          return {
-            uri: imageUri,
-            size: 0,
-            compressed: false,
-          };
-        }
+        return await this.compressImageOnWeb(imageUri, maxSizeBytes);
       }
 
-      // Native platform - use react-native-compressor (preferred) or expo-image-manipulator
-      // Get original file size
+      // Native: resize to MAX_IMAGE_DIMENSION and re-encode as JPEG, lowering quality
+      // until it fits the target. Uses expo-image-manipulator (works in Expo Go and builds).
       const originalSize = await this.getFileSize(imageUri);
-      console.log(
-        "🖼️ [ImageCompression] Original size:",
-        this.formatBytes(originalSize),
-      );
-
-      // If already under limit, return as-is
-      if (originalSize <= maxSizeBytes) {
-        console.log("✅ [ImageCompression] Image already under 10MB limit");
-        return {
-          uri: imageUri,
-          size: originalSize,
-          compressed: false,
-        };
-      }
-
-      // Try react-native-compressor first (installed and reliable)
-      if (NativeCompressor) {
-        try {
-          const qualityTarget = Math.min(0.8, (maxSizeMB * 1024 * 1024) / Math.max(originalSize, 1));
-          const compressedUri = await NativeCompressor.compress(imageUri, {
-            compressionMethod: "auto",
-            quality: Math.max(0.4, qualityTarget),
-            maxWidth: 2048,
-            maxHeight: 2048,
-          });
-          const compressedSize = await this.getFileSize(compressedUri);
-          console.log("✅ [ImageCompression] react-native-compressor done:", this.formatBytes(compressedSize));
-          return { uri: compressedUri, size: compressedSize, compressed: true };
-        } catch (compressorError) {
-          console.warn("⚠️ [ImageCompression] react-native-compressor failed:", compressorError.message);
-        }
-      }
-
-      // Fallback: expo-image-manipulator (if available)
-      // Need to compress - get image dimensions
       const dimensions = await this.getImageDimensions(imageUri);
-      console.log("📐 [ImageCompression] Original dimensions:", dimensions);
+      const resize = computeResize(dimensions.width, dimensions.height);
 
-      // Calculate compression quality needed
-      let quality = 0.9;
-      let compressedUri = imageUri;
-      let compressedSize = originalSize;
+      if (!resize && originalSize > 0 && originalSize <= Math.min(maxSizeBytes, SKIP_COMPRESSION_BELOW_BYTES)) {
+        return { uri: imageUri, size: originalSize, compressed: false, originalSize };
+      }
 
-      // Try progressively lower quality until under limit
-      while (compressedSize > maxSizeBytes && quality > 0.1) {
-        quality -= 0.1;
+      let manipulator = null;
+      try {
+        manipulator = require("expo-image-manipulator");
+      } catch {
+        manipulator = null;
+      }
+      if (!manipulator?.ImageManipulator) {
+        console.log("ℹ️ [ImageCompression] expo-image-manipulator unavailable, uploading original");
+        return { uri: imageUri, size: originalSize, compressed: false, originalSize };
+      }
 
-        // Compress image using ImageManipulator
-        try {
-          const manipulator = require("expo-image-manipulator");
+      const context = manipulator.ImageManipulator.manipulate(imageUri);
+      if (resize) context.resize(resize);
+      const rendered = await context.renderAsync();
 
-          if (manipulator && manipulator.manipulateAsync) {
-            // First try quality compression only
-            let result = await manipulator.manipulateAsync(imageUri, [], {
-              compress: Math.max(0.1, quality),
-              format: manipulator.SaveFormat.JPEG,
-            });
-            compressedUri = result.uri;
-
-            // Check new size
-            compressedSize = await this.getFileSize(compressedUri);
-
-            // If still too large, also resize
-            if (compressedSize > maxSizeBytes && quality <= 0.5) {
-              const scale = Math.sqrt(maxSizeBytes / originalSize) * 0.9;
-              const newWidth = Math.floor(dimensions.width * scale);
-              const newHeight = Math.floor(dimensions.height * scale);
-
-              result = await manipulator.manipulateAsync(
-                imageUri,
-                [
-                  {
-                    resize: {
-                      width: Math.max(800, newWidth),
-                      height: Math.max(600, newHeight),
-                    },
-                  },
-                ],
-                {
-                  compress: Math.max(0.1, quality),
-                  format: manipulator.SaveFormat.JPEG,
-                },
-              );
-              compressedUri = result.uri;
-              compressedSize = await this.getFileSize(compressedUri);
-            }
-          }
-        } catch (manipulatorError) {
-          console.warn(
-            "⚠️ [ImageCompression] Could not use ImageManipulator:",
-            manipulatorError.message,
-          );
-          break;
+      let best = null;
+      try {
+        for (const quality of IMAGE_QUALITY_STEPS) {
+          const result = await rendered.saveAsync({
+            compress: quality,
+            format: manipulator.SaveFormat.JPEG,
+          });
+          const size = await this.getFileSize(result.uri);
+          best = { uri: result.uri, size, width: result.width, height: result.height, quality };
+          if (size > 0 && size <= maxSizeBytes) break;
         }
-
-        console.log(
-          `📊 [ImageCompression] Quality ${quality.toFixed(1)}: ${this.formatBytes(compressedSize)}`,
-        );
+      } finally {
+        rendered.release?.();
+        context.release?.();
       }
 
-      // Final size check - silently return best effort (no warning to user)
-      if (compressedSize > maxSizeBytes) {
-        console.log(
-          "ℹ️ [ImageCompression] Using best compression result available",
-        );
-        // Return the compressed version anyway (best effort)
-        return {
-          uri: compressedUri,
-          size: compressedSize,
-          compressed: true,
-        };
+      // Keep the original if re-encoding somehow made it bigger and no resize was needed.
+      if (!best || (!resize && originalSize > 0 && best.size >= originalSize)) {
+        return { uri: imageUri, size: originalSize, compressed: false, originalSize };
       }
 
-      console.log("✅ [ImageCompression] Compression successful");
-      console.log("   Original:", this.formatBytes(originalSize));
-      console.log("   Compressed:", this.formatBytes(compressedSize));
       console.log(
-        "   Reduction:",
-        ((1 - compressedSize / originalSize) * 100).toFixed(1) + "%",
+        `✅ [ImageCompression] ${this.formatBytes(originalSize)} → ${this.formatBytes(best.size)} (q=${best.quality}, ${best.width}x${best.height})`,
       );
-
-      return {
-        uri: compressedUri,
-        size: compressedSize,
-        compressed: true,
-      };
+      return { uri: best.uri, size: best.size, compressed: true, originalSize };
     } catch (error) {
-      console.error("❌ [ImageCompression] Error compressing image:", error);
+      console.warn("⚠️ [ImageCompression] Compression failed, uploading original:", error?.message || error);
       // Return original URI silently on error (don't throw)
       return {
         uri: imageUri,
@@ -396,9 +324,8 @@ class ImageCompressionService {
           resolve({ width, height });
         },
         (error) => {
-          console.error("Error getting image dimensions:", error);
-          // Return default dimensions if error
-          resolve({ width: 1920, height: 1080 });
+          // Unknown size: treat as needing no resize; quality re-encode still applies.
+          resolve({ width: 0, height: 0 });
         },
       );
     });
@@ -410,7 +337,7 @@ class ImageCompressionService {
    * @returns {string}
    */
   formatBytes(bytes) {
-    if (bytes === 0) return "0 Bytes";
+    if (!bytes || bytes <= 0) return "0 Bytes";
     const k = 1024;
     const sizes = ["Bytes", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
@@ -455,23 +382,11 @@ class ImageCompressionService {
       console.log(`🎬 [ImageCompression] Video compression requested (Max: ${maxSizeMB}MB)`);
       
       try {
-        // Defensive check for unlinked package
-        // First check NativeModules to avoid evaluation crash of unlinked native module
-        const isLinked = !!NativeModules.Compressor || !!NativeModules.VideoCompressor;
-        
-        let compressor = null;
-        if (isLinked) {
-          try {
-            compressor = require('react-native-compressor');
-          } catch (e) {
-            console.log("🎬 [ImageCompression] react-native-compressor package fail to load even if linked");
-          }
-        } else {
-          console.log("🎬 [ImageCompression] react-native-compressor native module not found in NativeModules");
-        }
+        // Only available in dev/production builds (not Expo Go).
+        const compressor = loadNativeCompressor();
 
         if (!compressor || !compressor.Video) {
-           console.log("🎬 [ImageCompression] react-native-compressor.Video is unavailable (unlinked), skipping compression");
+           console.log("🎬 [ImageCompression] Video compression needs a dev/production build; uploading original");
            const size = await this.getFileSize(videoUri);
            return {
              uri: videoUri,
@@ -521,7 +436,7 @@ class ImageCompressionService {
         };
       }
     } catch (error) {
-      console.error("❌ [ImageCompression] Critical error in compressVideo:", error);
+      console.warn("⚠️ [ImageCompression] Video compression failed, uploading original:", error?.message || error);
       return {
         uri: videoUri,
         size: 0,

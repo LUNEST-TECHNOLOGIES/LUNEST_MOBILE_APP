@@ -1,13 +1,16 @@
 import { bootLogo } from "../src/constants/bootLogo";
-import { ScrollViewStyleReset } from 'expo-router/html';
+import { ScrollViewStyleReset, useServerDocumentContext } from "expo-router/html";
 
 /**
  * Custom Root HTML Template for Expo Router Web Export
  * Injects iOS & Android PWA Meta Tags, App Icons, Web Manifest, and Service Worker Registration with Instant Auto-Update.
  */
 export default function Root({ children }) {
+  const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } =
+    useServerDocumentContext();
+
   return (
-    <html lang="en">
+    <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -37,6 +40,7 @@ export default function Root({ children }) {
 
         {/* Disable body scrolling reset for React Native Web compatibility */}
         <ScrollViewStyleReset />
+        {headNodes}
 
         {/* Register PWA Service Worker with Instant Auto-Update */}
         <script
@@ -131,7 +135,7 @@ export default function Root({ children }) {
         {/* Inline CSS styling fixes for PWA full-height viewport on mobile */}
         <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
       </head>
-      <body>
+      <body {...bodyAttributes}>
         <div id="lunest-web-boot" role="status" aria-live="polite">
           <div className="lunest-boot-logo"><img src={bootLogo} alt="LUNEST" width="220" height="48" /></div>
           <div className="lunest-boot-spinner" aria-hidden="true" />
@@ -139,6 +143,7 @@ export default function Root({ children }) {
           <button id="lunest-boot-retry" type="button" hidden>Reload app</button>
         </div>
         {children}
+        {bodyNodes}
         <script dangerouslySetInnerHTML={{ __html: bootRecovery }} />
       </body>
     </html>

@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',

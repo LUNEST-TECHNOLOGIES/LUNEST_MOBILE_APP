@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Easing,
@@ -29,7 +29,6 @@ export const TourBubble = () => {
   const {
     currentStep,
     currentStepIndex,
-    totalSteps,
     activeSteps,
     nextStep,
     prevStep,
@@ -42,9 +41,10 @@ export const TourBubble = () => {
   } = useProductTour();
 
   // Animation values for smooth step transitions (fade, lift, scale)
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const translateYAnim = useRef(new Animated.Value(8)).current;
-  const scaleAnim = useRef(new Animated.Value(0.96)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [translateYAnim] = useState(() => new Animated.Value(8));
+  const [scaleAnim] = useState(() => new Animated.Value(0.96));
+  const [bubbleHeight, setBubbleHeight] = useState(0);
 
   useEffect(() => {
     fadeAnim.setValue(0);
@@ -173,9 +173,11 @@ export const TourBubble = () => {
 
   // ── 2. CONTEXTUAL POINTER BUBBLE ──
   const targetAnchor = currentStep.anchorId ? anchors[currentStep.anchorId] : null;
-  const bubbleWidth = Math.min(screenWidth - 32, BUBBLE_WIDTH);
+  const bubbleWidth = Math.max(0, Math.min(screenWidth - 32, BUBBLE_WIDTH));
+  const safeTop = insets.top + 12;
+  const safeBottom = screenHeight - insets.bottom - 12;
 
-  let bubbleTop = insets.top + 80;
+  let bubbleTop = safeTop;
   let bubbleLeft = (screenWidth - bubbleWidth) / 2;
   let arrowPosition = "top"; // 'top' = bubble sits below target; 'bottom' = bubble sits above target
   let arrowLeft = bubbleWidth / 2 - ARROW_SIZE;
@@ -183,8 +185,6 @@ export const TourBubble = () => {
   if (targetAnchor) {
     const { x, y, width, height } = targetAnchor;
     const targetCenterX = x + width / 2;
-    const targetCenterY = y + height / 2;
-
     // Center bubble horizontally relative to target, clamped safely within screen bounds
     const idealLeft = targetCenterX - bubbleWidth / 2;
     bubbleLeft = Math.max(16, Math.min(idealLeft, screenWidth - bubbleWidth - 16));
@@ -197,14 +197,19 @@ export const TourBubble = () => {
 
     // Vertical placement logic:
     // If target is in bottom half of screen or preferred position is top, place above target
-    const spaceBelow = screenHeight - (y + height);
-    if (currentStep.preferredPosition === "top" || spaceBelow < 220) {
-      bubbleTop = Math.max(insets.top + 16, y - 180);
+    const spaceBelow = safeBottom - (y + height);
+    const fitsBelow = !bubbleHeight || spaceBelow >= bubbleHeight + 22;
+    if (currentStep.preferredPosition === "top" || !fitsBelow) {
+      bubbleTop = Math.max(safeTop, y - (bubbleHeight || 220) - 12);
       arrowPosition = "bottom";
     } else {
       bubbleTop = y + height + 12;
       arrowPosition = "top";
     }
+  }
+
+  if (bubbleHeight) {
+    bubbleTop = Math.max(safeTop, Math.min(bubbleTop, safeBottom - bubbleHeight));
   }
 
   // Calculate contextual step indexing (ignoring welcome/finish modal steps for clean count)
@@ -228,6 +233,12 @@ export const TourBubble = () => {
           transform: [{ translateY: translateYAnim }, { scale: scaleAnim }],
         },
       ]}
+      onLayout={(event) => {
+        const nextHeight = event.nativeEvent.layout.height;
+        setBubbleHeight((previous) =>
+          Math.abs(previous - nextHeight) > 1 ? nextHeight : previous,
+        );
+      }}
     >
       {/* Pointer Notch pointing UP towards target above */}
       {arrowPosition === "top" && (
@@ -382,19 +393,19 @@ export const TourBubble = () => {
 
 const styles = StyleSheet.create({
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(1, 1, 53, 0.44)",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 32,
     zIndex: 10000,
   },
   welcomeGlassCard: {
     width: "100%",
-    maxWidth: 360,
+    maxWidth: 320,
     backgroundColor: "rgba(255, 255, 255, 0.90)",
-    borderRadius: 24,
-    padding: 26,
+    borderRadius: 22,
+    padding: 20,
     alignItems: "center",
     borderWidth: 1.5,
     borderColor: "rgba(255, 255, 255, 0.75)",
@@ -412,11 +423,11 @@ const styles = StyleSheet.create({
   },
   closeIconButton: {
     position: "absolute",
-    top: 16,
-    right: 16,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    top: 12,
+    right: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "rgba(1, 1, 53, 0.05)",
     alignItems: "center",
     justifyContent: "center",
@@ -454,7 +465,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   welcomeTitle: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: "800",
     color: "#010135",
     textAlign: "center",
@@ -462,20 +473,20 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   welcomeSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: "#4B5563",
     textAlign: "center",
-    lineHeight: 21,
-    marginBottom: 24,
+    lineHeight: 19,
+    marginBottom: 18,
     paddingHorizontal: 6,
   },
   welcomeActionRow: {
     width: "100%",
-    gap: 10,
+    gap: 8,
   },
   primaryButton: {
     width: "100%",
-    height: 48,
+    height: 44,
     backgroundColor: "#010135",
     borderRadius: 24,
     justifyContent: "center",
@@ -493,9 +504,9 @@ const styles = StyleSheet.create({
   },
   secondaryGlassButton: {
     width: "100%",
-    height: 44,
+    height: 40,
     backgroundColor: "rgba(1, 1, 53, 0.04)",
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: "rgba(1, 1, 53, 0.1)",
     justifyContent: "center",

@@ -6,7 +6,7 @@
 
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
-import { Linking, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Linking, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import authService from "../../services/authService";

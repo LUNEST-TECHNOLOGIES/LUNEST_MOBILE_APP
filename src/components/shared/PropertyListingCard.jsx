@@ -91,8 +91,20 @@ const PropertyListingCard = ({
     return periodMap[period?.toLowerCase()] || "Night";
   };
 
-  // Default sample images if none provided
-  const displayImages = images.length > 0 ? images : [];
+  // Cover photo first. A video must not take the first slide of the home card.
+  const displayImages = (() => {
+    const isVideoItem = (image) => {
+      if (typeof image === "object" && image?.type === "video") return true;
+      const path = typeof image === "string" ? image : image?.uri || image?.url || "";
+      return typeof path === "string" && /\.(mp4|mov|webm|avi|m4v|mkv|3gp|qt)(\?|#|$)/i.test(path);
+    };
+    const photos = [];
+    const videos = [];
+    for (const image of images) {
+      (isVideoItem(image) ? videos : photos).push(image);
+    }
+    return [...photos, ...videos];
+  })();
 
   const handleScroll = (event) => {
     const contentOffset = event.nativeEvent.contentOffset.x;
@@ -240,7 +252,7 @@ const PropertyListingCard = ({
                 <Image
                   source={imageSource}
                   style={[
-                    StyleSheet.absoluteFillObject,
+                    StyleSheet.absoluteFill,
                     styles.slideImageStyle,
                   ]}
                   contentFit="cover"
@@ -380,20 +392,17 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     overflow: "hidden",
-    marginBottom: 24,
-    // Enhanced iOS shadow for better card differentiation
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    // Android shadow
-    elevation: 6,
-    // Add subtle border for extra definition
+    // Hairline border for definition; the shadow sits on the unclipped wrapper below
     borderWidth: 1,
     borderColor: "rgba(0, 0, 0, 0.04)",
   },
   pressable: {
     width: "100%",
+    marginBottom: 24,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    // Subtle elevation, same on iOS, Android and web (overflow: hidden would clip it)
+    boxShadow: "0px 2px 10px rgba(16, 24, 40, 0.08)",
   },
   imageSliderContainer: {
     width: "100%",
@@ -409,7 +418,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 12,
   },
   videoIndicatorOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.2)",
     justifyContent: "center",
     alignItems: "center",

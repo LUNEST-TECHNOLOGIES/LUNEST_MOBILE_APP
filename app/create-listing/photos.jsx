@@ -4,7 +4,7 @@
  */
 
 import * as ImagePicker from "expo-image-picker";
-import { Video as AVVideo, ResizeMode } from "expo-av";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertCircle,
@@ -37,7 +37,13 @@ import draftListingService from "../../src/services/draftListingService";
 import mediaUploadService from "../../src/services/mediaUploadService";
 import toastService from "../../src/services/toastService";
 
+import { mergeTaskIntoList, taskMatches, uniqueList } from "../../src/utils/listingMedia";
+
 const MAX_PROPERTY_PHOTOS = 15;
+const MAX_VIDEOS = 3;
+const GRID_GAP = 12;
+
+
 
 // Fallback for ActivityIndicator
 const RNActivityIndicator = ActivityIndicator;
@@ -87,11 +93,12 @@ const Photos = () => {
 
   // State
   const [photos, setPhotos] = useState([]);
+  const [gridWidth, setGridWidth] = useState(0);
   const [videos, setVideos] = useState([]);
   const [activeUploads, setActiveUploads] = useState([]);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [previewMedia, setPreviewMedia] = useState(null); // { type: 'photo' | 'video', uri: string }
-  const [videoAspectRatio, setVideoAspectRatio] = useState(16 / 9);
+  const videoAspectRatio = 16 / 9;
 
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
@@ -100,7 +107,7 @@ const Photos = () => {
   const previewMaxHeight = Math.max(Math.round(screenHeight * 0.70), 280);
 
   const videoCalculatedDimensions = useMemo(() => {
-    const ar = videoAspectRatio && videoAspectRatio > 0 ? videoAspectRatio : 16 / 9;
+    const ar = videoAspectRatio;
     let w = previewMaxWidth;
     let h = w / ar;
     if (h > previewMaxHeight) {
@@ -114,7 +121,6 @@ const Photos = () => {
   }, [previewMaxWidth, previewMaxHeight, videoAspectRatio]);
 
   const handleOpenPreview = (type, uri) => {
-    setVideoAspectRatio(16 / 9);
     setPreviewMedia({ type, uri });
   };
 
@@ -163,22 +169,15 @@ const Photos = () => {
 
     // Merge in-flight or completed media from active MediaUploadService queue
     const activeQueue = mediaUploadService.getDraftUploads(currentDraftId);
+    let mergedPhotos = uniqueList(validPhotos);
+    let mergedVideos = uniqueList(loadedVideos);
     activeQueue.forEach((task) => {
-      if (task.type === "video") {
-        const item = task.serverUrl || task.localUri;
-        if (item && !loadedVideos.includes(item)) {
-          loadedVideos.push(item);
-        }
-      } else if (task.type === "photo") {
-        const item = task.serverUrl || task.localUri;
-        if (item && !validPhotos.includes(item)) {
-          validPhotos.push(item);
-        }
-      }
+      if (task.type === "video") mergedVideos = mergeTaskIntoList(mergedVideos, task, MAX_VIDEOS);
+      else if (task.type === "photo") mergedPhotos = mergeTaskIntoList(mergedPhotos, task, MAX_PROPERTY_PHOTOS);
     });
 
-    setPhotos(validPhotos.slice(0, MAX_PROPERTY_PHOTOS));
-    setVideos(loadedVideos.slice(0, 3));
+    setPhotos(mergedPhotos.slice(0, MAX_PROPERTY_PHOTOS));
+    setVideos(mergedVideos.slice(0, MAX_VIDEOS));
 
     setInitialLoadDone(true);
   }, [draftData, draftId, initialLoadDone, paramsPhotos, currentDraftId]);
@@ -191,50 +190,18 @@ const Photos = () => {
       setActiveUploads(tasks || []);
 
       tasks.forEach((task) => {
+        if (task.status === "removed") return;
         if (task.type === "video") {
-          setVideos((prev) => {
-            if (task.status === "completed" && task.serverUrl) {
-              const localIdx = prev.findIndex((v) => v === task.localUri);
-              if (localIdx !== -1) {
-                const updated = [...prev];
-                updated[localIdx] = task.serverUrl;
-                return updated;
-              }
-              if (!prev.includes(task.serverUrl)) {
-                return [...prev, task.serverUrl].slice(0, 3);
-              }
-              return prev;
-            }
-            if (!prev.includes(task.localUri) && (!task.serverUrl || !prev.includes(task.serverUrl))) {
-              return [...prev, task.localUri].slice(0, 3);
-            }
-            return prev;
-          });
+          setVideos((prev) => mergeTaskIntoList(prev, task, MAX_VIDEOS));
         } else if (task.type === "photo") {
-          setPhotos((prev) => {
-            if (task.status === "completed" && task.serverUrl) {
-              const localIdx = prev.findIndex((p) => p === task.localUri);
-              if (localIdx !== -1) {
-                const updated = [...prev];
-                updated[localIdx] = task.serverUrl;
-                return updated;
-              }
-              if (!prev.includes(task.serverUrl)) {
-                return [...prev, task.serverUrl].slice(0, MAX_PROPERTY_PHOTOS);
-              }
-              return prev;
-            }
-            if (!prev.includes(task.localUri) && (!task.serverUrl || !prev.includes(task.serverUrl))) {
-              return [...prev, task.localUri].slice(0, MAX_PROPERTY_PHOTOS);
-            }
-            return prev;
-          });
+          setPhotos((prev) => mergeTaskIntoList(prev, task, MAX_PROPERTY_PHOTOS));
         }
       });
     });
 
     return unsubscribe;
   }, [currentDraftId]);
+
 
   // Auto-save photos helper
   const updatePhotos = useCallback(
@@ -275,13 +242,13 @@ const Photos = () => {
   // Check if any uploads are actively in progress
   const isAnyPhotoUploading = useMemo(() => {
     return activeUploads.some(
-      (t) => t.type === "photo" && (t.status === "uploading" || t.status === "compressing" || t.status === "retrying")
+      (t) => t.type === "photo" && (t.status === "queued" || t.status === "uploading" || t.status === "compressing" || t.status === "retrying")
     );
   }, [activeUploads]);
 
   const isAnyVideoUploading = useMemo(() => {
     return activeUploads.some(
-      (t) => t.type === "video" && (t.status === "uploading" || t.status === "compressing" || t.status === "retrying")
+      (t) => t.type === "video" && (t.status === "queued" || t.status === "uploading" || t.status === "compressing" || t.status === "retrying")
     );
   }, [activeUploads]);
 
@@ -295,7 +262,7 @@ const Photos = () => {
       }
     }
 
-    const remainingSlots = Math.max(0, MAX_PROPERTY_PHOTOS - (photos ? photos.length : 0));
+    const remainingSlots = Math.max(0, MAX_PROPERTY_PHOTOS - displayPhotos.length);
     if (remainingSlots <= 0) {
       toastService.showError(`Maximum ${MAX_PROPERTY_PHOTOS} photos allowed.`);
       return;
@@ -304,7 +271,8 @@ const Photos = () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
-      quality: 0.8,
+      // No picker re-encode: compression (resize + JPEG) happens once in the upload queue.
+      quality: 1,
       selectionLimit: Math.min(MAX_PROPERTY_PHOTOS, remainingSlots),
       base64: Platform.OS === "web",
     });
@@ -314,7 +282,7 @@ const Photos = () => {
 
       // Immediately add local preview URIs so user sees them right away
       const newLocalUris = selectedAssets.map((a) => a.uri);
-      const updatedPhotos = [...photos, ...newLocalUris].slice(0, MAX_PROPERTY_PHOTOS);
+      const updatedPhotos = uniqueList([...displayPhotos, ...newLocalUris]).slice(0, MAX_PROPERTY_PHOTOS);
       setPhotos(updatedPhotos);
 
       // Enqueue to background MediaUploadService
@@ -333,7 +301,7 @@ const Photos = () => {
 
   // Pick Video with resilient background queue
   const pickVideo = async () => {
-    if ((videos || []).length >= 3) {
+    if (displayVideos.length >= MAX_VIDEOS) {
       toastService.showError("Maximum 3 videos allowed.");
       return;
     }
@@ -348,7 +316,7 @@ const Photos = () => {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const selectedAssets = result.assets.slice(0, 1);
         const newLocalUris = selectedAssets.map((a) => a.uri);
-        const updatedVideos = [...videos, ...newLocalUris].slice(0, 3);
+        const updatedVideos = uniqueList([...displayVideos, ...newLocalUris]).slice(0, MAX_VIDEOS);
         setVideos(updatedVideos);
 
         // Enqueue to background MediaUploadService
@@ -375,9 +343,7 @@ const Photos = () => {
     updatePhotos(newPhotos);
 
     // Also remove from mediaUploadService queue if pending
-    const matchingTask = activeUploads.find(
-      (t) => t.localUri === photoToRemove || t.serverUrl === photoToRemove
-    );
+    const matchingTask = activeUploads.find((t) => taskMatches(t, photoToRemove));
     if (matchingTask) {
       mediaUploadService.removeTask(matchingTask.id);
     }
@@ -388,9 +354,7 @@ const Photos = () => {
     const newVideos = (videos || []).filter((_, i) => i !== index);
     updateVideos(newVideos);
 
-    const matchingTask = activeUploads.find(
-      (t) => t.localUri === videoToRemove || t.serverUrl === videoToRemove
-    );
+    const matchingTask = activeUploads.find((t) => taskMatches(t, videoToRemove));
     if (matchingTask) {
       mediaUploadService.removeTask(matchingTask.id);
     }
@@ -469,65 +433,39 @@ const Photos = () => {
 
   // Helper to get active upload status for a photo URI
   const getPhotoUploadTask = (uri) => {
-    return activeUploads.find((t) => t.type === "photo" && (t.localUri === uri || t.serverUrl === uri));
+    return activeUploads.find((t) => t.type === "photo" && taskMatches(t, uri));
   };
 
   // Helper to get active upload status for a video URI
   const getVideoUploadTask = (uri) => {
-    return activeUploads.find((t) => t.type === "video" && (t.localUri === uri || t.serverUrl === uri));
+    return activeUploads.find((t) => t.type === "video" && taskMatches(t, uri));
   };
 
-  // Consolidated list of photos (state + active queue)
+  // Consolidated lists (state + active queue), deduped across URI aliases and capped.
   const displayPhotos = useMemo(() => {
-    const list = [];
-    const set = new Set();
-
-    (photos || []).forEach((p) => {
-      if (p && !set.has(p)) {
-        set.add(p);
-        list.push(p);
-      }
-    });
-
+    let list = uniqueList(photos);
     activeUploads
-      .filter((t) => t.type === "photo")
+      .filter((t) => t.type === "photo" && t.status !== "removed")
       .forEach((t) => {
-        const key = t.serverUrl || t.localUri;
-        const exists = list.some((p) => p === t.localUri || p === t.serverUrl);
-        if (!exists && key) {
-          set.add(key);
-          list.push(key);
-        }
+        list = mergeTaskIntoList(list, t, MAX_PROPERTY_PHOTOS);
       });
-
-    return list;
+    return list.slice(0, MAX_PROPERTY_PHOTOS);
   }, [photos, activeUploads]);
 
-  // Consolidated list of videos (state + active queue)
   const displayVideos = useMemo(() => {
-    const list = [];
-    const set = new Set();
-
-    (videos || []).forEach((v) => {
-      if (v && !set.has(v)) {
-        set.add(v);
-        list.push(v);
-      }
-    });
-
+    let list = uniqueList(videos);
     activeUploads
-      .filter((t) => t.type === "video")
+      .filter((t) => t.type === "video" && t.status !== "removed")
       .forEach((t) => {
-        const key = t.serverUrl || t.localUri;
-        const exists = list.some((v) => v === t.localUri || v === t.serverUrl);
-        if (!exists && key) {
-          set.add(key);
-          list.push(key);
-        }
+        list = mergeTaskIntoList(list, t, MAX_VIDEOS);
       });
-
-    return list;
+    return list.slice(0, MAX_VIDEOS);
   }, [videos, activeUploads]);
+
+  // Exact square tiles: 3 per row from the measured grid width (percent widths +
+  // aspectRatio overflowed onto the text below on iOS).
+  const tileSize = gridWidth > 0 ? Math.floor((gridWidth - GRID_GAP * 2) / 3) : 0;
+  const tileStyle = tileSize ? { width: tileSize, height: tileSize } : null;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -558,7 +496,7 @@ const Photos = () => {
             <Text style={styles.uploadSubtitle}>PNG, JPG up to 10MB each</Text>
           </Pressable>
         ) : (
-          <View style={styles.photosGrid}>
+          <View style={styles.photosGrid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
             {displayPhotos.map((photoUri, index) => {
               const task = getPhotoUploadTask(photoUri);
               const isUploading = task && task.status !== "completed";
@@ -567,7 +505,7 @@ const Photos = () => {
               const progress = task ? task.progress : 100;
 
               return (
-                <View key={`${photoUri}_${index}`} style={styles.photoContainer}>
+                <View key={photoUri} style={[styles.photoContainer, tileStyle]}>
                   <Pressable
                     style={styles.photoPressable}
                     onPress={() => handleOpenPreview("photo", photoUri)}
@@ -595,7 +533,7 @@ const Photos = () => {
                         <View style={styles.progressBox}>
                           <RNActivityIndicator size="small" color="#FFFFFF" />
                           <Text style={styles.overlayText}>
-                            {task.status === "compressing" ? "Optimizing" : `${progress}%`}
+                            {task.status === "queued" ? "Waiting" : task.status === "compressing" ? "Optimizing" : `${progress}%`}
                           </Text>
                         </View>
                       )}
@@ -625,7 +563,7 @@ const Photos = () => {
             })}
 
             {displayPhotos.length < MAX_PROPERTY_PHOTOS && (
-              <Pressable style={styles.addMoreButton} onPress={pickImage}>
+              <Pressable style={[styles.addMoreButton, tileStyle]} onPress={pickImage}>
                 <Plus size={24} color="#010135" strokeWidth={2} />
                 <Text style={styles.addMoreText}>Add More</Text>
               </Pressable>
@@ -661,12 +599,14 @@ const Photos = () => {
                       style={styles.videoPosterContainer}
                       onPress={() => handleOpenPreview("video", vidUri)}
                     >
-                      <AVVideo
-                        source={{ uri: vidUri }}
+                      <ListingVideoPlayer
+                        uri={vidUri}
                         style={styles.videoPoster}
-                        resizeMode={ResizeMode.COVER}
-                        shouldPlay={false}
-                        isMuted={true}
+                        contentFit="cover"
+                        autoPlay={false}
+                        loop={false}
+                        muted={true}
+                        nativeControls={false}
                       />
                       <View style={styles.videoPlayOverlay}>
                         <Play size={16} color="#FFFFFF" fill="#FFFFFF" />
@@ -689,6 +629,8 @@ const Photos = () => {
                                 ? "Reconnecting..."
                                 : isFailed
                                 ? "Upload paused. Tap to retry."
+                                : task.status === "queued"
+                                ? "Waiting to upload..."
                                 : task.status === "compressing"
                                 ? "Preparing video tour..."
                                 : `Uploading video tour (${progress}%)...`}
@@ -783,23 +725,17 @@ const Photos = () => {
                     videoCalculatedDimensions,
                   ]}
                 >
-                  <AVVideo
-                    source={{ uri: previewMedia.uri }}
+                  <ListingVideoPlayer
+                    uri={previewMedia.uri}
                     style={{
                       width: "100%",
                       height: "100%",
                     }}
-                    useNativeControls={true}
-                    resizeMode={ResizeMode.CONTAIN}
-                    shouldPlay={true}
-                    isLooping={true}
-                    onReadyForDisplay={(event) => {
-                      const natW = event.naturalSize?.width;
-                      const natH = event.naturalSize?.height;
-                      if (natW && natH && natH > 0) {
-                        setVideoAspectRatio(natW / natH);
-                      }
-                    }}
+                    contentFit="contain"
+                    autoPlay={true}
+                    loop={true}
+                    muted={false}
+                    nativeControls={true}
                   />
                 </View>
               ) : previewMedia?.type === "photo" ? (
@@ -943,7 +879,7 @@ const styles = StyleSheet.create({
   photosGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    gap: GRID_GAP,
     marginTop: 10,
   },
   photoContainer: {
@@ -959,7 +895,7 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   uploadOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(1, 1, 53, 0.65)",
     justifyContent: "center",
     alignItems: "center",
@@ -1259,5 +1195,32 @@ const styles = StyleSheet.create({
     color: "#94A3B8",
   },
 });
+
+const ListingVideoPlayer = ({
+  uri,
+  style,
+  contentFit = "contain",
+  autoPlay = false,
+  loop = false,
+  muted = false,
+  nativeControls = true,
+}) => {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = loop;
+    instance.muted = muted;
+    if (autoPlay) {
+      instance.play();
+    }
+  });
+
+  return (
+    <VideoView
+      player={player}
+      style={style}
+      contentFit={contentFit}
+      nativeControls={nativeControls}
+    />
+  );
+};
 
 export default Photos;

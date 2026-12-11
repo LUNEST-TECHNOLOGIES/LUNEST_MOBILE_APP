@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Easing,
+  Modal,
   Platform,
   StyleSheet,
   useWindowDimensions,
@@ -16,6 +17,30 @@ import TourBubble from "./TourBubble";
  * Renders the subtle glassmorphism backdrop with a soft focus spotlight cutout
  * around the target UI element, and mounts the interactive TourBubble and PostTourKycModal.
  */
+// Native stacks and tab bars are native views that can sit above JS siblings,
+// so on iOS/Android the tour is presented in a full-window transparent Modal.
+const TourLayer = ({ children, onRequestClose }) => {
+  if (Platform.OS === "web") {
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.overlayLayer]} pointerEvents="box-none">
+        {children}
+      </View>
+    );
+  }
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onRequestClose}
+    >
+      {children}
+    </Modal>
+  );
+};
+
 export const ProductTourOverlay = () => {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const {
@@ -24,10 +49,11 @@ export const ProductTourOverlay = () => {
     anchors,
     isForbiddenRoute,
     showPostTourKycModal,
+    closeTour,
   } = useProductTour();
 
   // Subtle breathing pulse for the spotlight ring
-  const pulseAnim = useRef(new Animated.Value(0.75)).current;
+  const [pulseAnim] = useState(() => new Animated.Value(0.75));
 
   useEffect(() => {
     const pulse = Animated.loop(
@@ -63,10 +89,9 @@ export const ProductTourOverlay = () => {
   // For modal steps (welcome and finish), TourBubble handles its centered glass presentation
   if (currentStep.type === "modal") {
     return (
-      <>
+      <TourLayer onRequestClose={closeTour}>
         <TourBubble />
-        <PostTourKycModal />
-      </>
+      </TourLayer>
     );
   }
 
@@ -75,10 +100,11 @@ export const ProductTourOverlay = () => {
   // If no anchor measured yet for this step, render subtle backdrop while measuring
   if (!targetAnchor) {
     return (
-      <View style={styles.fullscreenBackdrop}>
-        <TourBubble />
-        <PostTourKycModal />
-      </View>
+      <TourLayer onRequestClose={closeTour}>
+        <View style={styles.fullscreenBackdrop}>
+          <TourBubble />
+        </View>
+      </TourLayer>
     );
   }
 
@@ -89,8 +115,8 @@ export const ProductTourOverlay = () => {
   const spotH = Math.min(screenHeight, targetAnchor.height + pad * 2);
 
   return (
-    <>
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="box-none">
+    <TourLayer onRequestClose={closeTour}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {/* 4 Subtle Backdrop segments keeping the real LUNEST app visible */}
         {/* Top segment */}
         <View
@@ -157,16 +183,20 @@ export const ProductTourOverlay = () => {
         {/* Contextual Floating Glass Tour Bubble */}
         <TourBubble />
       </View>
-      <PostTourKycModal />
-    </>
+    </TourLayer>
   );
 };
 
 const styles = StyleSheet.create({
   fullscreenBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(1, 1, 53, 0.44)",
     zIndex: 9999,
+    elevation: 9999,
+  },
+  overlayLayer: {
+    zIndex: 9998,
+    elevation: 9998,
   },
   backdropSegment: {
     position: "absolute",

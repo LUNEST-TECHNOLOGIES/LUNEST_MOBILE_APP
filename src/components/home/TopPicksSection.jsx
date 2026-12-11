@@ -9,10 +9,11 @@ import {
 } from "react-native";
 import configService from "../../services/configService";
 import listingService from "../../services/listingService";
-import * as ImageUtils from "../../utils/imageUtils";
+import { isVideoMedia, orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 import PropertyCard from "../PropertyCard";
 import { HorizontalPropertySkeleton } from "../skeletons";
 import SectionHeader from "./SectionHeader";
+import { formatPlace } from "../../utils/listingLocation";
 
 /**
  * TopPicksSection Component
@@ -24,6 +25,12 @@ import SectionHeader from "./SectionHeader";
  * @param {function} onFavoritePress - Callback when favorite button is pressed
  * @param {function} onSeeAllPress - Callback when "See all" is pressed
  */
+// Same cards in the same order with the same photo, price, status and favourite.
+const topPickSignature = (item) =>
+  [item.id, item.image?.uri, item.price, item.status, item.bookedUntil, item.isFavorite, item.title, item.location].join("|");
+const sameTopPicks = (a = [], b = []) =>
+  a.length === b.length && a.every((item, index) => topPickSignature(item) === topPickSignature(b[index]));
+
 const TopPicksSection = ({
   externalListings,
   bookmarkMap = {},
@@ -60,14 +67,15 @@ const TopPicksSection = ({
             let imagePath = null;
             const data = listing.listingData || listing;
             
-            if (typeof listing.image === 'string' && listing.image.trim()) {
+            const cover = orderListingMedia(data).cover;
+            if (typeof listing.image === 'string' && listing.image.trim() && !isVideoMedia(listing.image)) {
               imagePath = listing.image;
-            } else if (typeof listing.imageUrl === 'string' && listing.imageUrl.trim()) {
+            } else if (listing.image && typeof listing.image === 'object' && !isVideoMedia(listing.image)) {
+              imagePath = listing.image.uri || listing.image.url || listing.image.path || null;
+            } else if (typeof listing.imageUrl === 'string' && listing.imageUrl.trim() && !isVideoMedia(listing.imageUrl)) {
               imagePath = listing.imageUrl;
-            } else if (data.propertyImages?.[0]) {
-              imagePath = data.propertyImages[0];
-            } else if (data.images?.[0]) {
-              imagePath = data.images[0];
+            } else if (cover) {
+              imagePath = cover;
             }
             
             // If image is an object, extract the URL
@@ -80,9 +88,12 @@ const TopPicksSection = ({
             const bathrooms = listing.bathrooms ?? data.bathrooms ?? data.bathroomCount ?? 0;
             const amenities = listing.amenities || data.amenities || [];
 
-            const resolvedImage = imagePath && typeof imagePath === 'string'
-              ? { uri: ImageUtils.resolveImageUrlSync(imagePath, baseURL) }
-              : null;
+            const resolvedUri = toMediaUrl(imagePath || cover, baseURL);
+            const resolvedImage = resolvedUri ? { uri: resolvedUri } : null;
+            const imageFallbacks = orderListingMedia(data).images
+              .map((item) => toMediaUrl(item, baseURL))
+              .filter((uri) => uri && uri !== resolvedUri)
+              .map((uri) => ({ uri }));
             
             if (index === 0) {
               console.log("[TopPicksSection] Image resolution:", {
@@ -96,8 +107,9 @@ const TopPicksSection = ({
             return {
               id: listing.id || listing._id || data._id || data.id,
               image: resolvedImage,
+              imageFallbacks,
               title: listing.title || data.propertyName || data.propertyTitle || "Untitled",
-              location: listing.location || data.city || "Nigeria",
+              location: formatPlace(data, ["lga", "city"]) || listing.location || data.city || "Nigeria",
               price: listing.price || data.propertyPrice?.price || data.price || 0,
               pricingPeriod: data.propertyPrice?.frequency || data.propertyPrice?.pricingPeriod || data.pricingPeriod || listing.pricingPeriod || data.priceUnit || data.rentalPeriod || data.rentFrequency || data.frequency || "night",
               currency: (() => {
@@ -119,7 +131,9 @@ const TopPicksSection = ({
               listingData: data,
             };
           });
-          setListings(transformedExternal);
+          // A background refresh usually returns the same picks: keep the cards
+          // already on screen so images don't reload and nothing flickers.
+          setListings((previous) => (sameTopPicks(previous, transformedExternal) ? previous : transformedExternal));
           console.log(
             "✅ [TopPicksSection] Transformed",
             transformedExternal.length,
@@ -154,24 +168,24 @@ const TopPicksSection = ({
       if (result.success && result.listings && result.listings.length > 0) {
         // Transform backend listings to component format
         const transformedListings = result.listings.map((listing) => {
-          // Handle different image formats from backend
-          let rawImage = listing.propertyImages?.[0] || listing.images?.[0];
-          
-          // If image is an object, extract the URL
-          if (typeof rawImage === 'object' && rawImage !== null) {
-            rawImage = rawImage.url || rawImage.uri || rawImage.path || rawImage.filename || null;
-          }
-          
-          const imageUrl = rawImage
-            ? ImageUtils.resolveImageUrlSync(rawImage, baseURL)
-            : null;
+          // Cover photo, never a video that happens to be stored first
+          const rawImage = orderListingMedia(listing).cover;
+          const imageUrl = toMediaUrl(rawImage, baseURL);
+          const imageFallbacks = orderListingMedia(listing).images
+            .map((item) => toMediaUrl(item, baseURL))
+            .filter((uri) => uri && uri !== imageUrl)
+            .map((uri) => ({ uri }));
           const rating = listing.averageRating ?? listing.rating ?? listing.avgRating ?? listing.totalRating ?? null;
           
           return {
           id: listing._id || listing.id,
           image: imageUrl ? { uri: imageUrl } : null,
+          imageFallbacks,
           title: listing.propertyName || listing.propertyTitle || "Untitled",
           location: (() => {
+            // Top Picks card: LGA, City (e.g. "Kuje, Abuja")
+            const place = formatPlace(listing, ["lga", "city"]);
+            if (place) return place;
             const city = listing.propertyLocation?.city || listing.city;
             const state = listing.propertyLocation?.state || listing.state;
             
@@ -265,16 +279,17 @@ const TopPicksSection = ({
         <SectionHeader
           title="Top Picks Near You"
           icon="flame"
-          showSeeAll={false}
+          showSeeAll={true}
+          onSeeAllPress={onSeeAllPress}
         />
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.skeletonScrollContent}
         >
-          <HorizontalPropertySkeleton />
-          <HorizontalPropertySkeleton />
-          <HorizontalPropertySkeleton />
+          <HorizontalPropertySkeleton width={carouselCardWidth} imageHeight={108} />
+          <HorizontalPropertySkeleton width={carouselCardWidth} imageHeight={108} />
+          <HorizontalPropertySkeleton width={carouselCardWidth} imageHeight={108} />
         </ScrollView>
       </View>
     );
@@ -339,6 +354,7 @@ const TopPicksSection = ({
               key={listing.id}
               id={listing.id}
               image={listing.image}
+              imageFallbacks={listing.imageFallbacks}
               title={listing.title}
               location={listing.location}
               price={listing.price}

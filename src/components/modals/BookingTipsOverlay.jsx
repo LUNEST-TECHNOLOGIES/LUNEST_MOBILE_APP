@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   View,
   Text,
@@ -34,6 +35,8 @@ const CloseIcon = ({ size = 24, color = '#292929' }) => (
 );
 
 const BookingTipsOverlay = ({ visible, onClose }) => {
+  // Sheet sits on the bottom edge: pad by the real safe-area inset, not a fixed guess
+  const insets = useSafeAreaInsets();
   const tips = [
     'Approve bookings quickly to build trust.',
     'Enable instant booking for verified users',
@@ -46,11 +49,13 @@ const BookingTipsOverlay = ({ visible, onClose }) => {
       transparent
       animationType="slide"
       onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingBottom: 24 + insets.bottom }]}>
           {/* Close Button */}
           <Pressable style={styles.closeButton} onPress={onClose}>
             <CloseIcon size={24} color="#292929" />
@@ -91,7 +96,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
     paddingTop: 23,
-    paddingBottom: 40,
     minHeight: 190,
   },
   closeButton: {

@@ -1,3 +1,4 @@
+import "../src/lib/pressableStyleFix";
 import inactivityTimeoutService from "../src/services/inactivityTimeoutService";
 import { restoreOfflineQueries } from "../src/lib/offlineQueries";
 import BootScreen from "../src/components/common/BootScreen";
@@ -11,12 +12,17 @@ import { AccountStatusProvider, UserModeProvider, ProductTourProvider } from "..
 import { ProductTourOverlay } from "../src/components/tour";
 import { useReferralTracker } from "../src/hooks/useReferralTracker";
 import OfflineBanner from "../src/components/common/OfflineBanner";
+import GlobalToast from "../src/components/common/GlobalToast";
 import ErrorBoundary from "../src/components/common/ErrorBoundary";
 import apiClient from "../src/services/apiClient";
 import authService from "../src/services/authService";
 import PwaInstallPrompt from "../src/components/pwa/PwaInstallPrompt";
+import CookieConsentBanner from "../src/components/pwa/CookieConsentBanner";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../src/lib/queryClient";
+import * as SystemUI from "expo-system-ui";
+import { installNetworkErrorLogging } from "../src/utils/networkErrorLogging";
+import { preloadIconFonts, waitForIconFonts } from "../src/lib/iconFonts";
 
 // Verify env is loaded
 console.log("[App] Environment Check:");
@@ -25,6 +31,14 @@ console.log(
   "[App] EXPO_PUBLIC_API_TIMEOUT =",
   process.env.EXPO_PUBLIC_API_TIMEOUT,
 );
+
+installNetworkErrorLogging();
+
+// Start loading icon fonts immediately (retries on a flaky dev-server link).
+preloadIconFonts();
+
+// White root view so native glass bars never sample a dark window during transitions
+SystemUI.setBackgroundColorAsync("#FFFFFF").catch(() => {});
 
 export default function RootLayout() {
   useWebsiteAnalytics();
@@ -111,7 +125,7 @@ export default function RootLayout() {
     }, 4000);
 
     try {
-      await Promise.all([apiClient.initialize(), authService.initialize()]);
+      await Promise.all([apiClient.initialize(), authService.initialize(), waitForIconFonts()]);
     } catch (error) {
       console.warn("[App] Startup init error — using fallback URLs:", error?.message);
     } finally {
@@ -166,9 +180,11 @@ export default function RootLayout() {
                       <Stack.Screen name="modal" options={{ presentation: "modal", headerShown: false }} />
                     </Stack>
                     <ProductTourOverlay />
+                    <PwaInstallPrompt />
                   </ProductTourProvider>
                 )}
-                <PwaInstallPrompt />
+                <CookieConsentBanner />
+                <GlobalToast />
               </SafeAreaProvider>
             </AccountStatusProvider>
           </UserModeProvider>

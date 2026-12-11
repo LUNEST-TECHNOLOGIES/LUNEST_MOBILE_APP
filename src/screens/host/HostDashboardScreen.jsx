@@ -1,5 +1,5 @@
 import { queryClient } from "../../lib/queryClient";
-import { isDeviceOffline } from "../../services/connectionService";
+import { isDeviceOffline, subscribeConnection } from "../../services/connectionService";
 /**
  * Host Dashboard Screen
  * Main screen for hosts showing overview of their listings and bookings
@@ -9,14 +9,14 @@ import { isDeviceOffline } from "../../services/connectionService";
  * using host-specific endpoints that filter by user ID on the backend.
  */
 
-import { useFocusEffect } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     RefreshControl,
     ScrollView,
     StyleSheet,
+    Pressable,
     Text,
     useWindowDimensions,
     View,
@@ -43,8 +43,10 @@ import authService from "../../services/authService";
 import dashboardService from "../../services/dashboardService";
 import locationService from "../../services/locationService";
 import { HostDashboardSkeleton } from "../../components/skeletons";
+import useFloatingButtonBottom from "../../hooks/useFloatingButtonBottom";
 
 const HostDashboardScreen = () => {
+  const fabBottom = useFloatingButtonBottom();
   const { width: screenWidth } = useWindowDimensions();
   const isTablet = screenWidth >= 768;
   const router = useRouter();
@@ -135,7 +137,11 @@ const HostDashboardScreen = () => {
   const fetchDashboardData = async (showLoader = true) => {
     try {
       if (showLoader && !queryClient.getQueryData(['hostDashboardSnapshot'])) setLoading(true);
-      if (isDeviceOffline()) { setLoading(false); return; }
+      if (isDeviceOffline()) {
+        setError("You're offline. Showing your last saved dashboard.");
+        setLoading(false);
+        return;
+      }
       setError(null);
 
       console.log(
@@ -218,6 +224,17 @@ const HostDashboardScreen = () => {
       }
     }, [isAuthenticated]),
   );
+
+  // The dashboard isn't a React Query query, so refetch it ourselves when the connection comes back
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let wasOffline = isDeviceOffline();
+    return subscribeConnection((connection) => {
+      if (wasOffline && !connection.offline) fetchDashboardData(false);
+      wasOffline = connection.offline;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   // Pull to refresh
   const onRefresh = () => {
@@ -375,6 +392,20 @@ const HostDashboardScreen = () => {
           />
         </View>
 
+        {!!error && (
+          <View style={[styles.errorNotice, isTablet && styles.containerTablet]} accessibilityRole="alert">
+            <Text style={styles.errorNoticeText}>{error}</Text>
+            <Pressable
+              onPress={() => fetchDashboardData(false)}
+              style={({ pressed }) => [styles.errorNoticeButton, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading dashboard"
+            >
+              <Text style={styles.errorNoticeButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* Stats Cards */}
         <View style={isTablet ? styles.containerTablet : undefined}>
           <TourAnchor id="tour-host-nav-earnings">
@@ -446,14 +477,45 @@ const HostDashboardScreen = () => {
       </ScrollView>
 
       {/* Floating Action Button */}
-      <TourAnchor id="tour-host-create-listing">
-        <CreateListingFAB onPress={handleCreateListing} />
+      <TourAnchor id="tour-host-create-listing" style={[styles.fabAnchor, { bottom: fabBottom }]}>
+        <CreateListingFAB onPress={handleCreateListing} style={styles.fabInAnchor} />
       </TourAnchor>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  errorNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 20,
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: "#FFF7ED",
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+  },
+  errorNoticeText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#9A3412" },
+  errorNoticeButton: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: "#010135",
+    justifyContent: "center",
+  },
+  errorNoticeButtonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+  fabAnchor: {
+    position: "absolute",
+    right: 20,
+  },
+  fabInAnchor: {
+    position: "relative",
+    bottom: 0,
+    right: 0,
+  },
   container: {
     flex: 1,
     backgroundColor: "#FFFFFF",

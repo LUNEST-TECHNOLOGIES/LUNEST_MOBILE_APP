@@ -5,7 +5,7 @@ const expoConfig = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    ignores: ["dist/**", "android/**", "ios/**", "tmp/**", ".expo/**"],
     rules: {
       // Disable rules that cause issues with optional chaining
       "@typescript-eslint/no-unused-expressions": "off",

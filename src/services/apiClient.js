@@ -17,6 +17,8 @@ import toastService from "./toastService";
 import NetworkErrorHandler from "./networkErrorHandler";
 import { navigateToLogin } from "../utils/navigationUtils";
 const ALERT_THROTTLE_MS = 5000; // 5 seconds
+// Background polls fail repeatedly during an outage; the OfflineBanner already reports it.
+const REPEAT_MESSAGE_THROTTLE_MS = 60000;
 
 const detectAPIURL = () => {
   // Check for explicit ENV override first (Works for native AND web)
@@ -42,6 +44,7 @@ class APIClient {
     this.retryDelay = 1000;
     this.isInitialized = false;
     this.lastAlertTime = 0;
+    this.lastAlertMessage = null;
   }
 
   /**
@@ -159,13 +162,17 @@ class APIClient {
     }
 
     const now = Date.now();
-    if (now - this.lastAlertTime < ALERT_THROTTLE_MS) {
-      console.log("[APIClient] Alert throttled:", diagnostic?.userMessage || diagnostic?.message);
+    const message = diagnostic?.userMessage || diagnostic?.message || "An unexpected error occurred";
+    const sinceLast = now - this.lastAlertTime;
+    if (
+      sinceLast < ALERT_THROTTLE_MS ||
+      (message === this.lastAlertMessage && sinceLast < REPEAT_MESSAGE_THROTTLE_MS)
+    ) {
       return;
     }
 
     this.lastAlertTime = now;
-    const message = diagnostic?.userMessage || diagnostic?.message || "An unexpected error occurred";
+    this.lastAlertMessage = message;
     toastService.showError(message);
   }
 
@@ -221,8 +228,10 @@ class APIClient {
       throw error;
     }
 
-    const maxRetries = options.retries !== undefined ? options.retries : 0;
-    const retryDelay = options.retryDelay || 2000;
+    // Read-only requests retry twice on dropped connections/timeouts; writes never auto-retry.
+    const isReadOnly = String(options.method || "GET").toUpperCase() === "GET";
+    const maxRetries = options.retries !== undefined ? options.retries : isReadOnly ? 2 : 0;
+    const retryDelay = options.retryDelay || 800;
 
     try {
       const controller = new AbortController();
@@ -267,9 +276,9 @@ class APIClient {
     } catch (error) {
       if (!error.status) reportNetworkFailure();
       // Retry on network errors too (timeout, connection failed)
-      if (attempt <= maxRetries && (error.message.includes("timeout") || error.message === "Failed to fetch")) {
+      if (attempt <= maxRetries && !error.status && /timeout|timed out|abort|Failed to fetch|Network request failed/i.test(error.message || error.name || "")) {
         const backoff = retryDelay * Math.pow(2, attempt - 1);
-        console.warn(`[APIClient] Network Error (${error.message}). Retrying in ${backoff}ms (Attempt ${attempt}/${maxRetries})...`);
+        console.log(`[APIClient] Network Error (${error.message}). Retrying in ${backoff}ms (Attempt ${attempt}/${maxRetries})...`);
         await new Promise(resolve => setTimeout(resolve, backoff));
         return this._fetchWithRetry(url, options, attempt + 1, silent);
       }

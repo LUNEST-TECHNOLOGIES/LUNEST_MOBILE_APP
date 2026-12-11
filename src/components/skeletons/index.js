@@ -18,3 +18,4 @@ export {
 } from './PropertyListingSkeleton';
 export { default as HostListingSkeleton } from './HostListingSkeleton';
 
+export { default as ListRowSkeleton } from "./ListRowSkeleton";

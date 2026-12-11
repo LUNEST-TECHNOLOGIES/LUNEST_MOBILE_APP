@@ -25,12 +25,12 @@ class MessageService {
   /**
    * Fetch all conversations for the authenticated user
    */
-  async getConversations() {
+  async getConversations({ silent = false } = {}) {
     try {
-      const response = await apiClient.get("/v1/conversations");
+      const response = await apiClient.get("/v1/conversations", { silent });
       return response?.body || response?.data || [];
     } catch (error) {
-      console.error("[MessageService] getConversations error:", error);
+      if (!silent) console.warn("[MessageService] getConversations failed:", error?.message);
       throw error;
     }
   }

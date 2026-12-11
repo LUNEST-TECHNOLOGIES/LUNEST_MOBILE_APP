@@ -29,7 +29,25 @@ import {
   getUserData as getUserDataShared,
   setUserData as setUserDataShared,
 } from "./userDataService";
-import { Image as ImageCompressor } from 'react-native-compressor';
+
+// This native module is unavailable in Expo Go. Load it only when a host
+// application image is being compressed so the rest of the app can run there.
+let ImageCompressor;
+let imageCompressorResolved = false;
+const getImageCompressor = () => {
+  if (imageCompressorResolved) return ImageCompressor;
+  imageCompressorResolved = true;
+
+  try {
+    ImageCompressor = require("react-native-compressor").Image;
+  } catch (error) {
+    console.warn(
+      "[AuthService] Native image compression is unavailable; using the original image.",
+    );
+  }
+
+  return ImageCompressor;
+};
 
 const networkErrorHandler = NetworkErrorHandler;
 
@@ -38,7 +56,12 @@ const networkErrorHandler = NetworkErrorHandler;
  * This is a synchronous fallback - actual URL is set during initialize()
  */
 const getDefaultBaseURL = () => {
-  const url = process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
+  const isDev =
+    typeof __DEV__ !== "undefined" &&
+    __DEV__ &&
+    process.env.EXPO_PUBLIC_APP_ENV !== "production";
+  const fallback = isDev ? "http://localhost:3000" : "https://api.lunest.app";
+  const url = process.env.EXPO_PUBLIC_API_URL || fallback;
   return url.replace(/\/$/, "");
 };
 
@@ -156,10 +179,21 @@ const decodeToken = (token) => {
 };
 
 /**
- * Generate a unique session ID
+ * Generate a unique session ID using cryptographically secure randomness
  */
 const generateSessionId = () => {
-  return `session_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
+  try {
+    const { getRandomValues } = require('expo-crypto');
+    const bytes = new Uint8Array(12);
+    getRandomValues(bytes);
+    const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    return `session_${Date.now()}_${hex}`;
+  } catch {
+    // Fallback: combine timestamp with multiple Math.random calls
+    const r1 = Math.random().toString(36).substring(2, 9);
+    const r2 = Math.random().toString(36).substring(2, 9);
+    return `session_${Date.now()}_${r1}${r2}`;
+  }
 };
 
 // ============================================
@@ -311,6 +345,8 @@ class AuthService {
    * Clear all authentication tokens
    */
   async _clearTokens() {
+    const { clearAllCache } = require('../hooks/useCachedFetch');
+    clearAllCache();
     try {
       await Promise.all([
         secureStorageService.removeSecureItem(SECURE_KEYS.AUTH_TOKEN),
@@ -552,6 +588,9 @@ class AuthService {
         password,
         gender: (userData.gender && userData.gender.toString().toUpperCase()) || "OTHERS",
         isMarketingSubscribed: userData.isMarketingSubscribed || false,
+        acceptedTerms: userData.acceptedTerms === true,
+        termsAcceptedAt: userData.termsAcceptedAt || (userData.acceptedTerms ? new Date().toISOString() : undefined),
+        termsVersion: userData.termsVersion || (userData.acceptedTerms ? "2026-08-22" : undefined),
         referralCode: userData.referralCode,
       };
 
@@ -654,15 +693,15 @@ class AuthService {
         );
       }
 
-      // Store tokens securely
-      console.log("[AuthService] Storing token:", token);
+      // Store tokens securely (never log raw JWT tokens)
+      console.log("[AuthService] Storing auth tokens securely");
       const stored = await this._storeTokens(token, refreshToken);
       if (!stored) {
         throw new Error("Failed to save authentication data");
       }
-      // Debug: Immediately read back token from storage
+      // Verify token persistence without exposing secret value in logs
       const storedToken = await this.getToken();
-      console.log("[AuthService] Token read back from storage:", storedToken);
+      console.log("[AuthService] Token read back from storage:", storedToken ? "present" : "missing");
 
       // Store user data (non-sensitive) - include nin for profile verification
       if (user) {
@@ -777,7 +816,8 @@ class AuthService {
       return {
         success: true,
         message:
-          data.message || "Password reset instructions sent to your email.",
+          data.message ||
+          "If an account exists with this email address, password reset instructions have been sent.",
       };
     } catch (error) {
       console.log("Forgot password error:", error.message);
@@ -786,11 +826,10 @@ class AuthService {
         endpoint: "v1/users/forgot-password",
       });
 
-      // Show error if email not found
-      if (error.status === 404) {
+      if (error.status === 429) {
         return {
           success: false,
-          message: "No account found with this email address",
+          message: "Too many reset attempts. Please try again later.",
         };
       }
 
@@ -974,14 +1013,23 @@ class AuthService {
   async logout() {
     inactivityTimeoutService.destroy();
     const token = await secureStorageService.getSecureItem(SECURE_KEYS.AUTH_TOKEN);
+    const refreshToken = await secureStorageService.getSecureItem(SECURE_KEYS.REFRESH_TOKEN);
     await this._clearTokens();
     await setUserDataShared(null);
     const { clearOfflineQueries } = require('../lib/offlineQueries');
     await clearOfflineQueries();
-    if (token && !isDeviceOffline()) {
+    if ((token || refreshToken) && !isDeviceOffline()) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
-      fetch(`${this.baseURL}/v1/users/logout`, {method:'POST', headers:{Authorization:`Bearer ${token}`}, signal:controller.signal})
+      fetch(`${this.baseURL}/v1/users/logout`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        signal: controller.signal,
+      })
         .catch(() => {}).finally(() => clearTimeout(timer));
     }
     return {success:true};
@@ -1178,7 +1226,7 @@ class AuthService {
         throw new Error("Not authenticated");
       }
 
-      await this._secureRequest(`${this.baseURL}/v1/users/change-password`, {
+      await this._secureRequest(`${this.baseURL}/v1/users/update-password`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1186,6 +1234,7 @@ class AuthService {
         body: JSON.stringify({
           currentPassword,
           newPassword,
+          confirmPassword: newPassword,
         }),
       });
 
@@ -1562,8 +1611,11 @@ class AuthService {
       const compressImage = async (uri) => {
         if (!uri) return null;
         try {
+          const compressor = getImageCompressor();
+          if (!compressor?.compress) return uri;
+
           console.log("[AuthService] Compressing image:", uri);
-          const compressed = await ImageCompressor.compress(uri, {
+          const compressed = await compressor.compress(uri, {
             compressionMethod: 'auto',
             quality: 0.7,
             maxWidth: 2048,

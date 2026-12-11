@@ -73,6 +73,13 @@ export const resolveImageUrl = async (path, baseUrl = null) => {
  * @param {string} baseUrl - The base URL to use
  * @returns {string|null} - Full URL or null
  */
+/**
+ * True only for media that lives on this device and still needs uploading.
+ * Server paths such as "uploads/x.jpg" or "/uploads/x.jpg" are NOT local.
+ */
+export const isLocalMediaUri = (uri) =>
+  typeof uri === "string" && /^(file|content|ph|assets-library|blob|data):/i.test(uri);
+
 export const resolveImageUrlSync = (path, baseUrl) => {
   if (!path || path === "null" || path === "undefined" || typeof path === 'number') return null;
 

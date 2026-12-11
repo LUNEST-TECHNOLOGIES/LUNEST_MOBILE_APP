@@ -106,7 +106,10 @@ const ForgotPasswordScreen = ({ onBack, onLogin, onForgotPasswordSuccess }) => {
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  spellCheck={false}
                   autoComplete="email"
+                  textContentType="emailAddress"
+                  importantForAutofill="yes"
                   editable={!isLoading}
                 />
               </View>

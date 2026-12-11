@@ -6,10 +6,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Asset } from "expo-asset";
 import * as Clipboard from "expo-clipboard";
-import * as FileSystem from "expo-file-system";
-import * as Print from "expo-print";
+import * as FileSystem from "expo-file-system/legacy";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
 import { useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -28,6 +26,7 @@ import DownloadConfirmationModal from "../../components/common/DownloadConfirmat
 import DownloadOptionsModal from "../../components/common/DownloadOptionsModal";
 import authService from "../../services/authService";
 import { saveRefAsImage, downloadFile } from "../../utils/downloadUtils";
+import { sharePdfFromHtml } from "../../utils/shareFile";
 import { ChevronLeft } from "lucide-react-native";
 import bookingService from "../../services/bookingService";
 
@@ -42,6 +41,7 @@ const TransactionDetailScreen = () => {
   const [confirmationMessage, setConfirmationMessage] = useState("");
   const [isCopied, setIsCopied] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const [resolvedStatusOverride, setResolvedStatusOverride] = useState(null);
   const viewShotRef = useRef(null);
   const Wrapper = Platform.OS === "web" ? View : ViewShot;
   const wrapperProps = Platform.OS === "web" ? {} : { options: { format: "png", quality: 0.9 } };
@@ -64,7 +64,8 @@ const TransactionDetailScreen = () => {
   };
 
   const transactionData = {
-    status: params.status || "Confirmed",
+    status: resolvedStatusOverride || params.status || "Confirmed",
+    paymentStatus: resolvedStatusOverride || params.paymentStatus || "",
     transactionId: params.transactionId || params.refCode || "LNST2569311",
     reference: params.reference || params.paymentReference || "",
     transactionType: computeDisplayType(),
@@ -455,7 +456,7 @@ const TransactionDetailScreen = () => {
           }
         ]);
       } else if (result?.status === "FAILED" || result?.body?.status === "FAILED" || result?.paymentStatus === "FAILED") {
-        setTransactionData(prev => ({ ...prev, status: "FAILED", paymentStatus: "FAILED" }));
+        setResolvedStatusOverride("FAILED");
         Alert.alert(
           "Payment Unconfirmed",
           result?.message || "No completed charge was found on the payment gateway. This transaction has been marked as failed."
@@ -470,7 +471,7 @@ const TransactionDetailScreen = () => {
       console.error("[TransactionDetail] Resolve error:", err);
       const msg = err.message || "";
       if (msg.toLowerCase().includes("not found") || msg.toLowerCase().includes("charge not found")) {
-        setTransactionData(prev => ({ ...prev, status: "FAILED", paymentStatus: "FAILED" }));
+        setResolvedStatusOverride("FAILED");
         Alert.alert("Payment Unconfirmed", "No charge record was found on the payment gateway. This transaction has been marked as unconfirmed.");
       } else {
         Alert.alert("Verification Notice", msg || "An error occurred while verifying status. Please try again.");
@@ -561,9 +562,8 @@ const TransactionDetailScreen = () => {
           }
         }
         
-        // 2. Fallback: Use browser print for other transactions or if backend fails
-        window.print();
-        return;
+        // 2. Fallback: build the receipt below and open the print dialog for it
+        //    (sharePdfFromHtml prints just the receipt, not the whole app).
       }
 
       const userData = await authService.getUserData();
@@ -756,9 +756,7 @@ const TransactionDetailScreen = () => {
         </html>
       `;
 
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
-      
-      await Sharing.shareAsync(uri, { UTI: ".pdf", mimeType: "application/pdf" });
+      await sharePdfFromHtml(htmlContent, `Receipt-${transactionData.transactionId}.pdf`);
       setConfirmationMessage("Receipt PDF downloaded successfully.");
       setConfirmationVisible(true);
     } catch (error) {

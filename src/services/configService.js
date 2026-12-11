@@ -65,14 +65,14 @@ class ConfigService {
     if (process.env.EXPO_PUBLIC_API_URL) {
       return this._cleanURL(process.env.EXPO_PUBLIC_API_URL);
     }
-    
-    // Platform-specific fallbacks
-    if (Platform.OS === 'android') {
-      // Android emulator special IP
-      return 'http://10.0.2.2:3000';
-    } else if (Platform.OS === 'ios') {
-      // iOS simulator localhost
-      return 'http://127.0.0.1:3000';
+
+    const isDev = typeof __DEV__ !== "undefined" && __DEV__ && process.env.EXPO_PUBLIC_APP_ENV !== "production";
+
+    // Platform-specific fallbacks (development only; production always uses HTTPS)
+    if (isDev && Platform.OS === 'android') {
+      return this.isAndroidEmulator() ? 'http://10.0.2.2:3000' : 'https://api.lunest.app';
+    } else if (isDev && Platform.OS === 'ios') {
+      return this.isIOSSimulator() ? 'http://127.0.0.1:3000' : 'https://api.lunest.app';
     } else if (Platform.OS === 'web') {
       return this._cleanURL('https://api.lunest.app');
     }
@@ -149,15 +149,16 @@ class ConfigService {
       );
       return "https://api.lunest.app";
     }
-    if (Platform.OS === "android") {
+    const isDev = typeof __DEV__ !== "undefined" && __DEV__ && process.env.EXPO_PUBLIC_APP_ENV !== "production";
+    if (isDev && Platform.OS === "android") {
       return await this.detectAndroidURL();
     }
 
-    if (Platform.OS === "ios") {
+    if (isDev && Platform.OS === "ios") {
       return await this.detectIOSURL();
     }
     // FINAL PRODUCTION FALLBACK - Critical for physical devices in production
-    console.warn("⚠️ [ConfigService] No env URL or local IP detected. Using production fallback.");
+    console.warn("⚠️ [ConfigService] No env URL detected. Using production fallback.");
     return "https://api.lunest.app";
   }
 
@@ -251,14 +252,13 @@ class ConfigService {
       return false;
     }
 
-    // Check if expoConfig exists and has android property
-    if (Constants.expoConfig && Constants.expoConfig.android) {
-      if (Constants.expoConfig.android.versionCode === undefined) {
-        return true;
-      }
+    // Constants.isDevice is false on emulators/simulators when available.
+    // Never treat all non-TV physical devices as emulators.
+    if (typeof Constants.isDevice === "boolean") {
+      return !Constants.isDevice;
     }
 
-    return Platform.isTV === false;
+    return false;
   }
 
   /**

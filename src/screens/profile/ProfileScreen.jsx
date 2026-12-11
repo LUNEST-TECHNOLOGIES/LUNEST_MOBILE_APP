@@ -1,6 +1,5 @@
-import { useFocusEffect } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -32,7 +30,6 @@ import { useProductTour } from "../../context/ProductTourContext";
 import axiosInstance from "../../lib/axiosInstance";
 
 import authService from "../../services/authService";
-import logService from "../../services/logService";
 import LogoutModal from "../../components/common/LogoutModal";
 import VerificationRequiredModal from "../../components/common/VerificationRequiredModal";
 import listingService from "../../services/listingService";
@@ -157,45 +154,10 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
   const isRefreshing = refreshingProfile || refreshingWallet;
   const isLoadingData = loadingProfile || loadingWallet;
 
-  // Debug Trigger State
-  const [tapCount, setTapCount] = useState(0);
-  const [lastTapTime, setLastTapTime] = useState(0);
   const lastFetchTimeRef = useRef(0); // Cooldown for automated refreshes
   const isFetchingRef = useRef(false); // Guard for concurrent calls
   const FETCH_COOLDOWN = 30000; // 30 seconds
 
-  // Log session info when debug is accessed
-  useEffect(() => {
-    if (tapCount >= 5) {
-      logService.logInfo('[ProfileScreen] Debug menu access initiated', {
-        tapCount,
-        userMode: currentMode,
-        isHost,
-        hostApplicationStatus,
-        isVerified,
-      });
-    }
-  }, [tapCount, currentMode, isHost, hostApplicationStatus, isVerified]);
-
-  const handleDebugTrigger = () => {
-    const now = Date.now();
-    if (now - lastTapTime < 2000) {
-      const newCount = tapCount + 1;
-      setTapCount(newCount);
-      if (newCount >= 10) {
-        setTapCount(0);
-        // Log comprehensive session info before opening debug screen
-        logService.logInfo('[ProfileScreen] Opening debug logs screen');
-        logService.getSessionSummary().then(summary => {
-          logService.logInfo('[ProfileScreen] Session Summary', summary);
-        });
-        router.push("/debug-logs");
-      }
-    } else {
-      setTapCount(1);
-    }
-    setLastTapTime(now);
-  };
 
   // Refresh logic
   const handleManualRefresh = useCallback(async () => {
@@ -346,7 +308,7 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
       icon: "help",
       title: "Visit the Help Centre",
       onPress: () => {
-        router.push("/support-chat");
+        router.push("/help-center");
       },
     },
     {
@@ -354,7 +316,7 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
       icon: "report",
       title: "Report a Problem",
       onPress: () => {
-        router.push("/support-chat");
+        router.push("/report-problem");
       },
     },
     {
@@ -381,11 +343,24 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
     {
       id: "legal",
       icon: "legal",
-      title: "Legal",
+      title: "Legal & Terms",
       onPress: () => {
         WebBrowser.openBrowserAsync("https://www.lunest.app/terms-of-use");
       },
     },
+    ...(Platform.OS === "web"
+      ? [
+          {
+            id: "cookie-preferences",
+            icon: "privacy",
+            title: "Cookie Preferences",
+            onPress: () => {
+              const { setWebCookieConsent } = require("../../hooks/useWebsiteAnalytics");
+              setWebCookieConsent(null);
+            },
+          },
+        ]
+      : []),
     {
       id: "logout",
       icon: "logout",
@@ -622,14 +597,10 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
           <SettingsSection title="Others" items={otherItems} />
         </View>
 
-        {/* Version & Debug Trigger */}
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={handleDebugTrigger}
-          style={styles.versionContainer}
-        >
+        {/* Version */}
+        <View style={styles.versionContainer}>
           <Text style={styles.versionText}>Version 1.3.0</Text>
-        </TouchableOpacity>
+        </View>
 
         {/* Bottom Padding */}
         <View style={styles.bottomPadding} />

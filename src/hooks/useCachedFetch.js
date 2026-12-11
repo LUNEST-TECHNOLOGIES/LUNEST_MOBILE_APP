@@ -17,11 +17,12 @@
  *    background refetch on focus entirely (saves bandwidth)
  */
 
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // In-memory cache shared across all hook instances
 const _cache = {};
+let cacheGeneration = 0;
 
 /**
  * @param {string}   key       Unique identifier for this data set
@@ -40,14 +41,18 @@ export default function useCachedFetch(key, fetcher, opts = {}) {
 
   const cached = _cache[key];
   const [data, setData] = useState(cached?.data ?? null);
-  const [loading, setLoading] = useState(!cached?.data); // only true on first load
+  const [loading, setLoading] = useState(enabled && !cached);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
+  const requestRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   // Keep fetcher ref up-to-date so callers don't need to memoize
   const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
+  useEffect(() => {
+    fetcherRef.current = fetcher;
+  }, [fetcher]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -59,7 +64,11 @@ export default function useCachedFetch(key, fetcher, opts = {}) {
   // Core fetch logic
   const execute = useCallback(
     async ({ isRefresh = false, force = false } = {}) => {
-      if (!enabled) return;
+      if (!enabled) {
+        if (mountedRef.current) { setLoading(false); setRefreshing(false); }
+        return;
+      }
+      if (requestRef.current && !force && !isRefresh) return requestRef.current;
 
       const now = Date.now();
       const entry = _cache[key];
@@ -71,47 +80,58 @@ export default function useCachedFetch(key, fetcher, opts = {}) {
       }
 
       // On the very first load (no cached data), show loading skeleton
-      if (!entry?.data && !isRefresh) {
-        setLoading(true);
-      }
+      if (!entry && !isRefresh) setLoading(true);
 
-      try {
-        const result = await fetcherRef.current();
-
-        if (!mountedRef.current) return; // component unmounted
-
-        // Update cache
-        _cache[key] = { data: result, timestamp: Date.now() };
-
-        setData(result);
-        setError(null);
-      } catch (err) {
-        if (!mountedRef.current) return;
-        console.error(`[useCachedFetch:${key}] Error:`, err);
-        setError(err);
-        // Don't clear existing data on background error —
-        // user keeps seeing stale data with a silent failure
-      } finally {
-        if (mountedRef.current) {
-          setLoading(false);
-          setRefreshing(false);
+      const generation = cacheGeneration;
+      const requestId = ++requestIdRef.current;
+      const task = (async () => {
+        try {
+          const result = await fetcherRef.current();
+          if (!mountedRef.current || generation !== cacheGeneration || requestId !== requestIdRef.current) return;
+          _cache[key] = { data: result, timestamp: Date.now() };
+          setData(result);
+          setError(null);
+        } catch (err) {
+          if (!mountedRef.current || generation !== cacheGeneration || requestId !== requestIdRef.current) return;
+          setError(err);
+        } finally {
+          if (requestId === requestIdRef.current) {
+            requestRef.current = null;
+            if (mountedRef.current) {
+              setLoading(false);
+              setRefreshing(false);
+            }
+          }
         }
-      }
+      })();
+      requestRef.current = task;
+      return task;
     },
     [key, staleTTL, enabled],
   );
 
+  // Reset state when a caller changes keys; old requests cannot overwrite it.
+  useEffect(() => {
+    requestIdRef.current += 1;
+    requestRef.current = null;
+    const entry = _cache[key];
+    setData(entry?.data ?? null);
+    setError(null);
+    setLoading(enabled && !entry);
+    setRefreshing(false);
+  }, [key, enabled]);
+
   // Initial fetch on mount
   useEffect(() => {
-    execute();
+    const task = Promise.resolve().then(execute);
+    return () => task.catch(() => {});
   }, [execute]);
 
-  // Re-fetch on screen focus (stale-while-revalidate)
+  // Expo SDK 58 uses Expo Router's focus hook so NativeTabs routes subscribe to
+  // the router's navigation state instead of the legacy React Navigation tree.
   useFocusEffect(
     useCallback(() => {
-      if (revalidateOnFocus) {
-        execute(); // will skip if cache is fresh
-      }
+      if (revalidateOnFocus) execute();
     }, [execute, revalidateOnFocus]),
   );
 
@@ -125,8 +145,12 @@ export default function useCachedFetch(key, fetcher, opts = {}) {
   const mutate = useCallback(
     (newData) => {
       if (newData !== undefined) {
-        // Optimistic update — set cache + state immediately
+        // Invalidate older requests before applying an optimistic update.
+        requestIdRef.current += 1;
+        requestRef.current = null;
         _cache[key] = { data: newData, timestamp: Date.now() };
+        setLoading(false);
+        setRefreshing(false);
         setData(newData);
       } else {
         // Trigger a fresh fetch
@@ -172,5 +196,6 @@ export function invalidateCache(key) {
  * Call on logout so the next user gets a fresh experience.
  */
 export function clearAllCache() {
+  cacheGeneration += 1;
   Object.keys(_cache).forEach((k) => delete _cache[k]);
 }

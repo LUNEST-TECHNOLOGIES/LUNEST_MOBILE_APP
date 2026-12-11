@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import ListItem from "../../components/ListItem";
@@ -147,10 +147,17 @@ const Referrals = () => {
   const handleShareLink = async () => {
       const link = referralService.generateReferralLink(referralCode);
       try {
-        await Share.share({
-          message: `Join me on Lunest and find amazing places to stay! Use my referral link: ${link}`,
-          url: link,
-        });
+        const text = `Join me on LUNEST and find verified places to stay! Sign up with my referral code ${referralCode}:`;
+        if (Platform.OS === "ios") {
+          // iOS shows `url` as a rich link; keeping it out of the message avoids a duplicate.
+          await Share.share({ message: text, url: link });
+        } else if (Platform.OS === "web" && typeof navigator !== "undefined" && !navigator.share) {
+          await Clipboard.setStringAsync(`${text} ${link}`);
+          Alert.alert("Link copied", "Your referral link is copied. Paste it anywhere to share.");
+        } else {
+          // Android ignores `url`, so the link must be in the message.
+          await Share.share({ message: `${text} ${link}`, title: "Join LUNEST" });
+        }
       } catch (error) {
         Alert.alert("Error", "Could not share referral link.");
       }

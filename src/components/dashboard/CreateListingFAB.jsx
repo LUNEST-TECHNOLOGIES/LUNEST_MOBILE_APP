@@ -21,7 +21,7 @@ const PlusIcon = ({ size = 20, color = '#FFFFFF' }) => (
   </Svg>
 );
 
-const CreateListingFAB = ({ onPress }) => {
+const CreateListingFAB = ({ onPress, style }) => {
   const router = useRouter();
 
   const handlePress = () => {
@@ -34,7 +34,12 @@ const CreateListingFAB = ({ onPress }) => {
   };
 
   return (
-    <TouchableOpacity style={styles.fab} onPress={handlePress}>
+    <TouchableOpacity
+      style={[styles.fab, style]}
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel="Create new listing"
+    >
       <Text style={styles.fabText}>Create new Listing</Text>
       <View style={styles.fabIconContainer}>
         <PlusIcon size={20} color="#FFFFFF" />

@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import useCachedFetch from "../../hooks/useCachedFetch";
 import referralService from "../../services/referralService";
+import { ListRowSkeleton } from "../../components/skeletons";
 
 /**
  * Back Arrow Icon - Same style as PaymentSettings
@@ -268,9 +269,7 @@ const PointHistoryScreen = () => {
       </View>
 
       {loading && !refreshing && history.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007BFF" />
-        </View>
+        <ListRowSkeleton rows={7} avatarShape="square" />
       ) : (
         <FlatList
           data={history}

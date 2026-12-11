@@ -1,6 +1,5 @@
-import { useFocusEffect } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import ChecksDoubleIcon from "../../assets/icons/listing/checks-double-v.svg";
 import InfoIcon from "../../assets/icons/listing/circle-info.svg";
@@ -31,6 +30,7 @@ import {
   View
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import useFloatingButtonBottom from "../../hooks/useFloatingButtonBottom";
 
 // Context
 import { USER_MODES, useUserMode } from "../../context";
@@ -41,12 +41,24 @@ import configService from "../../services/configService";
 import draftListingService from "../../services/draftListingService";
 import listingService from "../../services/listingService";
 import * as ImageUtils from "../../utils/imageUtils";
+import { editableListingMedia } from "../../utils/listingMedia";
 
 // Icons
 import { Plus, ChevronLeft } from "lucide-react-native";
 import { HostListingSkeleton } from "../../components/skeletons";
 
 // Status Badge configuration removed local SVG definitions here as we use Lucide now
+
+const parseLandmarks = (value) => {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
 
 // Filter tab options for Host Listings
 const FILTER_TABS = [
@@ -744,6 +756,8 @@ const HostListingsScreen = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
+  // Just above the tab bar on every platform (shared with the Dashboard button)
+  const fabBottom = useFloatingButtonBottom();
   const cardWidth = (width - 40 - 15) / 2; // 2 columns with 20px padding each side and 15px gap
 
   const { currentMode, toggleMode } = useUserMode();
@@ -938,7 +952,8 @@ const HostListingsScreen = () => {
       
       console.log(`📋 [HostListingsScreen] Filtered ${drafts.length - validDrafts.length} incomplete drafts`);
       
-      // Convert drafts to listing format
+      // Convert drafts to listing format (server image paths resolved to full URLs)
+      const draftBaseURL = await configService.getBaseURL();
       const formattedDrafts = validDrafts.map((draft) => {
         // Parse photos and get first one, handling edge cases
         let coverImage = null;
@@ -949,8 +964,14 @@ const HostListingsScreen = () => {
           try {
             const parsedPhotos = typeof rawMedia === "string" ? JSON.parse(rawMedia) : rawMedia;
             if (Array.isArray(parsedPhotos) && parsedPhotos.length > 0) {
-              coverImage = parsedPhotos[0];
-              imagesList = parsedPhotos;
+              imagesList = parsedPhotos
+                .map((item) => {
+                  const raw = typeof item === "string" ? item : item?.url || item?.uri || "";
+                  if (!raw) return null;
+                  return ImageUtils.isLocalMediaUri(raw) ? raw : ImageUtils.resolveImageUrlSync(raw, draftBaseURL);
+                })
+                .filter(Boolean);
+              coverImage = imagesList[0] || null;
             }
           } catch (e) {
             console.warn("Error parsing photos:", e);
@@ -1244,7 +1265,7 @@ const HostListingsScreen = () => {
   };
 
   // Navigate to edit a published listing (pending/rejected - uses full edit flow)
-  const navigateToEditListing = async (listing) => {
+  const navigateToEditListing = async (listing, { startStep } = {}) => {
     console.log(
       "📝 [HostListingsScreen] Navigating to edit published listing:",
       listing.id,
@@ -1269,28 +1290,11 @@ const HostListingsScreen = () => {
       // This ensures we update the existing record instead of creating a "clone"
       const editDraftId = listing.draftId || listing.draftData?.draftId || listing.id || listing._id;
 
-      // Parse property images
-      let photosList = [];
-      if (
-        fullListing.propertyImages &&
-        Array.isArray(fullListing.propertyImages)
-      ) {
-        photosList = fullListing.propertyImages
-          .map((img) => {
-            if (typeof img === "string") return img;
-            if (img && img.url) return img.url;
-            return img;
-          })
-          .filter(Boolean);
-      } else if (fullListing.images && Array.isArray(fullListing.images)) {
-        photosList = fullListing.images
-          .map((img) => {
-            if (typeof img === "string") return img;
-            if (img && img.url) return img.url;
-            return img;
-          })
-          .filter(Boolean);
-      }
+      // Parse property images. The server stores paths like "uploads/x.jpg",
+      // so resolve them to full URLs — otherwise the editor treats them as
+      // local files, they don't render, and re-submitting drops them.
+      const editBaseURL = await configService.getBaseURL();
+      const { photos: photosList, videos: videosList } = editableListingMedia(fullListing, editBaseURL);
 
       // Parse location and pricing data
       const locationData = fullListing.propertyLocation || {};
@@ -1306,12 +1310,9 @@ const HostListingsScreen = () => {
           : "rent";
       }
 
-      const rawVideos = fullListing.propertyVideos || fullListing.videos || fullListing.video || [];
-      const videosList = (Array.isArray(rawVideos) ? rawVideos : [rawVideos])
-        .map((v) => (typeof v === "string" ? v : v?.url || v?.uri || ""))
-        .filter(Boolean);
 
-      const targetStep = parseInt(fullListing.currentStep || listing.currentStep) || 1;
+
+      const targetStep = startStep || parseInt(fullListing.currentStep || listing.currentStep) || 1;
 
       // Prepare draft data with all listing information
       const draftData = {
@@ -1334,6 +1335,8 @@ const HostListingsScreen = () => {
         intent: intent,
         // Location
         address: fullListing.address || locationData.fullAddress || "",
+        addressLine2: fullListing.addressLine2 || "",
+        lga: fullListing.lga || "",
         city: fullListing.city || "",
         state: fullListing.state || "",
         country: fullListing.country || "Nigeria",
@@ -1401,8 +1404,8 @@ const HostListingsScreen = () => {
         features: fullListing.features || [],
         regulations: fullListing.regulations || [],
         houseRules: fullListing.houseRules || "",
-        landmarks: Array.isArray(fullListing.landmarks) ? fullListing.landmarks : (typeof fullListing.landmarks === 'string' ? JSON.parse(fullListing.landmarks || '[]') : []),
-        nearbyLandmarks: Array.isArray(fullListing.landmarks) ? fullListing.landmarks : (typeof fullListing.landmarks === 'string' ? JSON.parse(fullListing.landmarks || '[]') : []),
+        landmarks: parseLandmarks(fullListing.landmarks),
+        nearbyLandmarks: parseLandmarks(fullListing.landmarks),
         // Rules and times
         additionalRules: fullListing.additionalRules || "",
         checkInTime: fullListing.checkInTime || "",
@@ -1517,169 +1520,8 @@ const HostListingsScreen = () => {
     }
   };
 
-  // Navigate to edit listing as a draft (full edit flow)
-  const navigateToEditAsDraft = async (listing) => {
-    console.log(
-      "📝 [HostListingsScreen] Navigating to edit listing as draft:",
-      listing.id,
-    );
-
-    try {
-      // First, fetch the complete listing data from the API to ensure we have all fields
-      console.log("📥 [HostListingsScreen] Fetching complete listing data...");
-      const fetchResult = await listingService.fetchListingById(listing.id);
-
-      let fullListing = listing; // Fallback to current data if fetch fails
-      if (fetchResult.success && fetchResult.listing) {
-        fullListing = fetchResult.listing;
-        console.log("✅ [HostListingsScreen] Complete listing data fetched");
-      } else {
-        console.warn(
-          "⚠️ [HostListingsScreen] Could not fetch complete listing, using partial data",
-        );
-      }
-
-      // This ensures we update the existing record instead of creating a "clone"
-      const editDraftId = listing.id;
-
-      // Parse property images - handle both string URLs and image objects
-      let photosList = [];
-      if (
-        fullListing.propertyImages &&
-        Array.isArray(fullListing.propertyImages)
-      ) {
-        photosList = fullListing.propertyImages
-          .map((img) => {
-            if (typeof img === "string") return img;
-            if (img && img.url) return img.url;
-            return img;
-          })
-          .filter(Boolean);
-      } else if (fullListing.images && Array.isArray(fullListing.images)) {
-        photosList = fullListing.images
-          .map((img) => {
-            if (typeof img === "string") return img;
-            if (img && img.url) return img.url;
-            return img;
-          })
-          .filter(Boolean);
-      }
-
-      // Parse location data
-      const locationData = fullListing.propertyLocation || {};
-      const address = fullListing.address || locationData.fullAddress || "";
-      const city = fullListing.city || "";
-      const state = fullListing.state || "";
-      const country = fullListing.country || "Nigeria";
-
-      // Parse pricing data
-      const priceData = fullListing.propertyPrice || {};
-      const price = fullListing.price || priceData.price || 0;
-      const pricingPeriod =
-        fullListing.pricingPeriod || priceData.frequency || "night";
-
-      // Determine intent from listing data
-      let intent = "rent";
-      if (fullListing.intent) {
-        intent = fullListing.intent.toLowerCase() === "sale" ? "sale" : "rent";
-      } else if (fullListing.listingType) {
-        intent = fullListing.listingType.toLowerCase().includes("sale")
-          ? "sale"
-          : "rent";
-      }
-
-      // Prepare draft data with all listing information
-      const draftData = {
-        draftId: editDraftId,
-        editingListingId: listing.id,
-        isEditing: true,
-        currentStep: 1, // Start at first step since navigating to /create-listing
-        // Property basic info
-        propertyTitle:
-          fullListing.propertyName ||
-          fullListing.propertyTitle ||
-          fullListing.title ||
-          "",
-        propertyType: fullListing.propertyType || "",
-        propertyCategory: fullListing.propertyCategory || "rental",
-        intent: intent,
-        // Location
-        address: address,
-        city: city,
-        state: state,
-        country: country,
-        postalCode: fullListing.postalCode || "",
-        // Details
-        description: fullListing.description || "",
-        propertyHighlight: fullListing.description || "", // Alias for property-details screen
-        propertyDescription: fullListing.description || "", // Additional alias
-        bedrooms: fullListing.bedrooms || 0,
-        bathrooms: fullListing.bathrooms || 0,
-        guests: fullListing.guests || 1,
-        guestCapacity: fullListing.guests || 1, // Alias for property-details screen
-        bedroomCount: fullListing.bedrooms || 0,
-        bathroomCount: fullListing.bathrooms || 0,
-        guestCount: fullListing.guests || 1,
-        // Pricing
-        price: price,
-        pricingPeriod: pricingPeriod,
-        securityDeposit: fullListing.securityDeposit || priceData.securityDeposit || 0,
-        serviceCharge: fullListing.serviceCharge || priceData.serviceCharge || 0,
-        cleaningFee: fullListing.cleaningFee || priceData.cleaningFee || 0,
-        // Photos
-        photos: photosList,
-        // Amenities and features - convert labels to IDs for the amenities screen
-        amenities: convertAmenitiesToIds(fullListing.amenities || []),
-        selectedAmenities: convertAmenitiesToIds(fullListing.amenities || []),
-        features: fullListing.features || [],
-        regulations: fullListing.regulations || [],
-        houseRules: fullListing.houseRules || "",
-        landmarks: fullListing.landmarks || [],
-        nearbyLandmarks: fullListing.landmarks || [],
-        // Property features
-        furnishing: fullListing.furnishing || "",
-        titleType: fullListing.titleType || "",
-        // Rules and times
-        additionalRules: fullListing.additionalRules || "",
-        checkInTime: fullListing.checkInTime || "",
-        checkOutTime: fullListing.checkOutTime || "",
-        // Options
-        instantBooking: fullListing.instantBooking || false,
-        availableNow: fullListing.availableNow !== false,
-        createdAt: Date.now(),
-        timestamp: Date.now(),
-      };
-
-      console.log("📋 [HostListingsScreen] Draft data prepared:", {
-        propertyTitle: draftData.propertyTitle,
-        photos: draftData.photos.length,
-        amenities: draftData.amenities.length,
-        price: draftData.price,
-        city: draftData.city,
-      });
-
-      // Save the draft data to storage
-      await draftListingService.saveDraft(draftData);
-      console.log("✅ [HostListingsScreen] Draft data saved for editing");
-
-      // Navigate to the first step of create-listing flow
-      router.push({
-        pathname: "/create-listing",
-        params: {
-          draftId: editDraftId,
-          isEditing: "true",
-          editingListingId: listing.id,
-        },
-      });
-    } catch (error) {
-      console.error(
-        "❌ [HostListingsScreen] Error preparing draft for edit:",
-        error,
-      );
-      setToastMessage("Error preparing listing for edit");
-      setShowToast(true);
-    }
-  };
+  // Approved listings restart the edit flow from step 1 with every field (media, location, rules) kept
+  const navigateToEditAsDraft = (listing) => navigateToEditListing(listing, { startStep: 1 });
 
   // Cancel edit confirmation
   const cancelEditListing = () => {
@@ -1954,7 +1796,7 @@ const HostListingsScreen = () => {
       {/* Create New Listing FAB */}
       {!showEmptyState && (
         <TouchableOpacity
-          style={styles.fab}
+          style={[styles.fab, { bottom: fabBottom }]}
           onPress={() => router.push("/create-listing")}
         >
           <Text style={styles.fabText}>Create Listing</Text>
@@ -2440,7 +2282,6 @@ const styles = StyleSheet.create({
   // FAB Styles
   fab: {
     position: "absolute",
-    bottom: Platform.OS === "android" ? 135 : 115, // Adjusted for Android system nav
     right: 20,
     flexDirection: "row",
     alignItems: "center",

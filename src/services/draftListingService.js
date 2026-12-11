@@ -221,6 +221,7 @@ class DraftListingService {
   }
 
   scheduleDatabaseSync(draftData) {
+    if (draftData?.isEditing || draftData?.editingListingId) return Promise.resolve();
     pendingSyncs.set(draftData.draftId, draftData);
 
     const existingTimer = syncTimers.get(draftData.draftId);
@@ -243,6 +244,8 @@ class DraftListingService {
    * @returns {Promise<void>}
    */
   syncToDatabase(draftData) {
+    // Edits of an existing listing are PATCHed on submit; syncing them as drafts would create a second listing.
+    if (draftData?.isEditing || draftData?.editingListingId) return Promise.resolve();
     const existing = activeSyncs.get(draftData.draftId);
     const started = this.runDatabaseSync(draftData);
     if (existing) return existing;

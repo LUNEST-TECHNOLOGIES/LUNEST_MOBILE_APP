@@ -150,6 +150,9 @@ const ResetPasswordScreen = ({ token, email, onBack, onSuccess }) => {
                                         secureTextEntry={!showPassword}
                                         autoCapitalize="none"
                                         autoCorrect={false}
+                                        spellCheck={false}
+                                        textContentType={showPassword ? 'none' : 'newPassword'}
+                                        importantForAutofill="yes"
                                         editable={!isLoading}
                                     />
                                     <Pressable

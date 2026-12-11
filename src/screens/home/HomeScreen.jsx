@@ -1,11 +1,11 @@
-import { useFocusEffect } from "@react-navigation/native";
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   ActivityIndicator,
+  Platform,
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
@@ -24,18 +24,21 @@ import TopPicksSection from "../../components/home/TopPicksSection";
 import FilterModal from "../../components/modals/FilterModal";
 import { CategorySlider } from "../../components/shared";
 import PropertyListingCard from "../../components/shared/PropertyListingCard";
+import { formatPlace } from "../../utils/listingLocation";
 import { TourAnchor } from "../../components/tour";
 
 import { usePremiumUI } from "../../hooks/usePremiumUI";
 import authService from "../../services/authService";
 import bookmarkService from "../../services/bookmarkService";
 import configService from "../../services/configService";
+import { isDeviceOffline } from "../../services/connectionService";
 import listingService from "../../services/listingService";
 import locationService from "../../services/locationService";
 import notificationService from "../../services/notificationService";
 import profileService from "../../services/profileService";
 import storageService from "../../services/storageService";
 import * as ImageUtils from "../../utils/imageUtils";
+import { orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 import { buildAPIFilters, formatParsedFilters, parseSearchQuery } from "../../utils/smartSearchParser";
 
 
@@ -65,6 +68,10 @@ const HomeScreen = () => {
   const isTablet = screenWidth >= 768;
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const segments = useSegments();
+  const isGuestHomeRoute =
+    segments[0] === "(tabs)" &&
+    (segments[1] === "index" || segments[1] === undefined);
   const queryClient = useQueryClient();
   const { triggerHaptic } = usePremiumUI();
   const lastNotificationFetchTimeRef = useRef(0);
@@ -79,7 +86,6 @@ const HomeScreen = () => {
     hasNextPage,
     isFetchingNextPage,
     isLoading: loadingExplore,
-    isRefetching: refreshing,
     refetch: onRefresh,
   } = useInfiniteQuery({
     queryKey: ["exploreListings", activeCategory],
@@ -150,49 +156,58 @@ const HomeScreen = () => {
     }
   }, [safeExploreListings, topPicksListings]);
 
-  // Focus effect - refresh last viewed state trigger & notification count
-  useFocusEffect(
-    useCallback(() => {
-      console.log("[HomeScreen] Screen focused — prioritizing last viewed property");
-      setSearchQuery("");
-      setLastViewedTrigger((prev) => prev + 1);
+  // Route focus is derived from Expo Router segments because this screen can
+  // render before a child navigation object is available during startup.
+  useEffect(() => {
+    if (!isGuestHomeRoute) return;
 
-      // Refresh notification count silently
-      fetchNotificationCount();
-    }, []),
-  );
+    console.log("[HomeScreen] Screen focused — prioritizing last viewed property");
+    setSearchQuery("");
+    setLastViewedTrigger((prev) => prev + 1);
+    fetchNotificationCount();
+  }, [isGuestHomeRoute]);
 
   // Listing availability is changed by the backend only after a booking is
   // confirmed and restored after cancellation. Refresh while Home is visible
   // because this API currently has no client-facing socket stream.
-  useFocusEffect(
-    useCallback(() => {
-      const refreshAvailability = () => refreshAvailabilityRef.current?.();
-      const timer = setInterval(refreshAvailability, 10000);
-      const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") refreshAvailability();
-      });
-      const handleVisible = () => {
-        if (document.visibilityState === "visible") refreshAvailability();
-      };
-      if (typeof document !== "undefined") {
-        document.addEventListener("visibilitychange", handleVisible);
+  useEffect(() => {
+    if (!isGuestHomeRoute) return;
+
+    const refreshAvailability = () => refreshAvailabilityRef.current?.();
+    const pollAvailability = () => {
+      if (isDeviceOffline()) return;
+      if (Platform.OS !== "web" && AppState.currentState !== "active") return;
+      refreshAvailability();
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") pollAvailability();
+    });
+    const handleVisible = () => {
+      if (document.visibilityState === "visible") refreshAvailability();
+    };
+    const hasDocumentVisibilityEvents =
+      typeof document !== "undefined" &&
+      typeof document.addEventListener === "function";
+    const hasWindowFocusEvents =
+      typeof window !== "undefined" &&
+      typeof window.addEventListener === "function";
+
+    if (hasDocumentVisibilityEvents) {
+      document.addEventListener("visibilitychange", handleVisible);
+    }
+    if (hasWindowFocusEvents) {
+      window.addEventListener("focus", refreshAvailability);
+    }
+    return () => {
+      subscription.remove();
+      if (hasDocumentVisibilityEvents) {
+        document.removeEventListener("visibilitychange", handleVisible);
       }
-      if (typeof window !== "undefined") {
-        window.addEventListener("focus", refreshAvailability);
+      if (hasWindowFocusEvents) {
+        window.removeEventListener("focus", refreshAvailability);
       }
-      return () => {
-        clearInterval(timer);
-        subscription.remove();
-        if (typeof document !== "undefined") {
-          document.removeEventListener("visibilitychange", handleVisible);
-        }
-        if (typeof window !== "undefined") {
-          window.removeEventListener("focus", refreshAvailability);
-        }
-      };
-    }, []),
-  );
+    };
+  }, [isGuestHomeRoute]);
 
   // Fetch notification count
   const fetchNotificationCount = async (force = false) => {
@@ -430,18 +445,15 @@ const HomeScreen = () => {
 
         // Limit to 5 listings for top picks
         const topPicks = listingsWithDistance.slice(0, 5).map((listing) => {
-          const firstImg = (listing.propertyImages || listing.images || [])[0];
-          let imageUrl = firstImg ? (typeof firstImg === "object" ? firstImg.url || firstImg.uri : String(firstImg)) : null;
-          if (imageUrl && typeof imageUrl === "string" && !imageUrl.startsWith("http") && !imageUrl.startsWith("blob:") && !imageUrl.startsWith("data:")) {
-            imageUrl = `${baseURL}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
-          }
+          const cover = orderListingMedia(listing).cover;
+          const imageUrl = toMediaUrl(cover, baseURL);
 
           return {
             id: listing._id || listing.id,
             _id: listing._id || listing.id,
             image: imageUrl, // Pass pre-resolved image URL or path
             title: listing.propertyName || listing.propertyTitle || "Property",
-            location: listing.city && listing.state ? `${listing.city}, ${listing.state}` : (listing.location || listing.propertyLocation?.name || "Nigeria"),
+            location: formatPlace(listing, ["lga", "city"]) || listing.location || listing.propertyLocation?.name || "Nigeria",
             currencySymbol: (() => {
               const curr = listing.propertyPrice?.currency || listing.currency || "NGN";
               if (curr === "NGN" || curr === "naira") return "₦";
@@ -663,12 +675,20 @@ const HomeScreen = () => {
   const bottomPadding = bottomNavHeight + Math.max(insets.bottom, 10);
 
   // Pull to refresh — delegates explore listings to the cached hook
+  // Spinner only for a pull the user made. Background refreshes (app comes back,
+  // window focus) update the list quietly, so the screen doesn't flicker.
+  const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     console.log("[HomeScreen] Pull-to-refresh triggered (Forced)");
+    setRefreshing(true);
     isForcedRefreshRef.current = true;
     fetchUserLocation(true);
     fetchNotificationCount(true);
-    await onRefresh();
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
   }, [onRefresh]);
 
   /**
@@ -700,29 +720,27 @@ const HomeScreen = () => {
 
     if (listings && listings.length > 0) {
       const transformedListings = listings.map((listing) => {
-        let processedImages = [];
-        if (listing.propertyImages && listing.propertyImages.length > 0) {
-          processedImages = listing.propertyImages
-            .map(convertImageUrl)
-            .filter(Boolean)
-            .map((uri) => ({ uri, type: "image" }));
-        }
+        const ordered = orderListingMedia(listing);
+        const processedImages = ordered.images
+          .map(convertImageUrl)
+          .filter(Boolean)
+          .map((uri) => ({ uri, type: "image" }));
 
-        let processedVideos = [];
-        if (listing.propertyVideos && listing.propertyVideos.length > 0) {
-          processedVideos = listing.propertyVideos
-            .map((v) => {
-              const url = typeof v === "string" ? v : v?.url;
-              return convertImageUrl(url);
-            })
-            .filter(Boolean)
-            .map((uri) => ({ uri, type: "video" }));
-        }
+        const processedVideos = ordered.videos
+          .map((v) => {
+            const url = typeof v === "string" ? v : v?.url || v?.uri;
+            return convertImageUrl(url);
+          })
+          .filter(Boolean)
+          .map((uri) => ({ uri, type: "video" }));
 
-        // Combine media: images first, then videos
+        // Cover photo first, then the rest of the photos, then videos
         const combinedMedia = [...processedImages, ...processedVideos];
 
         const buildLocationString = () => {
+          // Main card: LGA, City, State (e.g. "Kuje, Abuja, FCT")
+          const place = formatPlace(listing, ["lga", "city", "state"]);
+          if (place) return place;
           const city = listing.city || listing.propertyLocation?.city;
           const state = listing.state || listing.propertyLocation?.state;
           
@@ -948,6 +966,7 @@ const HomeScreen = () => {
       const result = await bookmarkService.toggleBookmark(id, previous.isBookmarked, previous.bookmarkId);
       if (!result.success) throw new Error(result.message || "Failed to update bookmark");
       update({ isBookmarked: next, bookmarkId: next ? result.bookmarkId : null });
+      queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
       setToastMessage(next ? "Property saved to favorites" : "Property removed from favorites");
       setToastType(next ? "success" : "info");
     } catch (error) {
@@ -958,7 +977,7 @@ const HomeScreen = () => {
       pendingBookmarks.current.delete(id);
       setShowToast(true);
     }
-  }, []);
+  }, [queryClient]);
 
   const renderItem = useCallback(({ item, index }) => {
     const currentBookmarkStatus = bookmarkMap[item.id] || { isBookmarked: false, bookmarkId: null };

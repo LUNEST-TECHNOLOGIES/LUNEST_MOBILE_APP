@@ -1,10 +1,11 @@
 import React from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DoneV2Icon from "../../assets/icons/done-v.svg";
 
 const VerifiedInfoOverlay = ({ visible, onClose }) => {
+  const insets = useSafeAreaInsets();
   const verificationItems = [
     "Fully verified by the LUNEST team",
     "Quiet, accessible area close to major roads and schools",
@@ -13,10 +14,18 @@ const VerifiedInfoOverlay = ({ visible, onClose }) => {
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.verifiedInfoOverlay}>
-        <View style={styles.overlay} />
-        <View style={styles.container}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      {/* The sheet sits flush on the bottom edge; the safe-area space goes inside it, not under it */}
+      <View style={styles.verifiedInfoOverlay}>
+        <Pressable style={styles.overlay} onPress={onClose} accessibilityLabel="Close" />
+        <View style={[styles.container, { paddingBottom: 24 + insets.bottom }]}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>Why this Property?</Text>
@@ -37,7 +46,7 @@ const VerifiedInfoOverlay = ({ visible, onClose }) => {
             ))}
           </View>
         </View>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 };
@@ -56,8 +65,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
-    paddingVertical: 24,
-    paddingBottom: 32,
+    paddingTop: 24,
     maxHeight: "70%",
   },
   header: {

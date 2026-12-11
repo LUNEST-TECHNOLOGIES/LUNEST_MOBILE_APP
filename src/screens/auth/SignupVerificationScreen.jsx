@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,7 +18,6 @@ import { BackArrowIcon } from "../../components/auth";
 
 
 const SignupVerificationScreen = ({ email, onVerify, onResend, onBack, isLoading, error, resendTimer, canResend }) => {
-  const navigation = useNavigation();
   const headerImageHeight = 90; // Fixed height matching Login/Signup
   const [code, setCode] = useState(["", "", "", ""]);
   const [maskedEmail, setMaskedEmail] = useState("");

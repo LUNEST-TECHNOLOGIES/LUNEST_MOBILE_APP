@@ -3,7 +3,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const babel = require('@babel/core');
 const code = babel.transformSync(fs.readFileSync('src/context/UserModeContext.jsx', 'utf8'), {
-  configFile: false, babelrc: false, presets: [require('@babel/preset-react')],
+  configFile: false, babelrc: false, presets: [[require('@babel/preset-react'), { runtime: 'classic' }]],
   plugins: [require('@babel/plugin-transform-modules-commonjs')],
 }).code;
 async function scenario(user, saved = null, path = '/') {
@@ -62,9 +62,11 @@ async function scenario(user, saved = null, path = '/') {
   s = await scenario(host, 'HOST'); assert.equal(s.value.isHostMode, true);
   s.setUser({ _id: 'guest-B', userType: 'GUEST' }); await s.value.refreshHostStatus(); await s.settle();
   assert.equal(s.value.isGuest, true); assert.equal(s.value.isHost, false);
-  for (const group of ['(tabs)', '(host-tabs)']) {
-    const layout = fs.readFileSync(`app/${group}/_layout.jsx`, 'utf8');
-    assert.match(layout, /if \(!isFocused \|\| isLoading\) return/);
+  for (const [group, routeGuard] of [['(tabs)', 'isGuestTabRoute'], ['(host-tabs)', 'isHostTabRoute']]) {
+    for (const suffix of ['', '.native']) {
+      const layout = fs.readFileSync(`app/${group}/_layout${suffix}.jsx`, 'utf8');
+      assert.ok(layout.includes(`if (!${routeGuard} || isLoading) return`), `${group}${suffix} must guard mode sync`);
+    }
   }
   console.log('PASS: rapid taps, outgoing-layout protection, destination acknowledgement, hung API recovery, logout, account isolation, revoked access and saved-mode restore.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

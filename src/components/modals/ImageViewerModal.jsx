@@ -6,6 +6,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { isVideoMedia, toMediaUrl } from "../../utils/listingMedia";
 import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -88,21 +89,19 @@ const ImageViewerModal = ({
 
   const getImageSource = (image) => {
     if (!image) return null;
+    if (typeof image === "number") return image;
     if (typeof image === "string") {
-      return { uri: image };
+      const uri = toMediaUrl(image);
+      return uri ? { uri } : null;
     }
-    if (image.uri) {
-      return { uri: image.uri };
-    }
-    if (image.url) {
-      return { uri: image.url };
-    }
-    return image;
+    if (image.source && !image.uri && !image.url) return image.source;
+    const uri = toMediaUrl(image);
+    return uri ? { uri } : null;
   };
 
   const renderMedia = ({ item, index }) => {
     if (!item) return null;
-    const isVideo = item.type === "video" || (typeof item === "string" && (item.endsWith?.(".mp4") || item.endsWith?.(".mov")));
+    const isVideo = isVideoMedia(item);
     const source = getImageSource(item);
     const isLoading = imageLoadingStates[index];
     const isActive = currentIndex === index;

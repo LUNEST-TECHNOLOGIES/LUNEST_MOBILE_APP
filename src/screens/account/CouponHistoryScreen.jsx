@@ -1,17 +1,17 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    View,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import ArrowLeftIcon from "../../assets/icons/bookings/arrow-left.svg";
 import referralService from "../../services/referralService";
+import { ListRowSkeleton } from "../../components/skeletons";
 
 const CouponHistoryScreen = () => {
   const router = useRouter();
@@ -142,11 +142,8 @@ const CouponHistoryScreen = () => {
         <View style={{ width: 40 }} />
       </View>
 
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#192DFF" />
-          <Text style={styles.loadingText}>Loading coupon history...</Text>
-        </View>
+      {loading && !refreshing && coupons.length === 0 ? (
+        <ListRowSkeleton rows={6} avatarShape="square" />
       ) : (
         <FlatList
           data={coupons}

@@ -1581,13 +1581,15 @@ const BookingSummary = () => {
             </View>
           </View>
 
-          {/* Cancellation Policy */}
+          {/* Cancellation & Refund Policy */}
           <Pressable
             style={styles.cancellationSection}
             onPress={() => setShowCancelPolicy(true)}
+            accessibilityRole="button"
+            accessibilityLabel="View LUNEST Cancellation and Refund Policy"
           >
             <Text style={styles.cancellationText}>
-              <Text>This booking is non-refundable. </Text>
+              <Text>Subject to LUNEST Cancellation &amp; Refund Policy. </Text>
               <Text style={styles.cancellationLink}>View Policy</Text>
             </Text>
           </Pressable>
@@ -1646,6 +1648,14 @@ const BookingSummary = () => {
                 <Text style={styles.policyText}>
                   Please note that once the stay has officially started, or if the check-in time has passed, refunds are generally not available. Platform credits are issued as unique coupons valid for 1 year.
                 </Text>
+                <Pressable
+                  onPress={() => WebBrowser.openBrowserAsync("https://www.lunest.app/terms-of-use")}
+                  style={{ marginTop: 14 }}
+                >
+                  <Text style={{ color: "#192DFF", fontWeight: "600", textDecorationLine: "underline" }}>
+                    Read Full Terms &amp; Refund Policy
+                  </Text>
+                </Pressable>
               </ScrollView>
             </View>
           </View>
@@ -2119,7 +2129,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   processingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",

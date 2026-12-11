@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Modal,
   View,
@@ -7,7 +8,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   ScrollView,
-  Platform,
   Alert,
   Image
 } from "react-native";
@@ -38,6 +38,8 @@ export const ExtendStayModal = ({
   onConfirmExtension,
   isProcessing
 }) => {
+  // Sheet sits on the bottom edge: pad by the real safe-area inset, not a fixed guess
+  const insets = useSafeAreaInsets();
   const [duration, setDuration] = useState(1);
   const [unitType, setUnitType] = useState("DAILY"); // DAILY, WEEKLY, MONTHLY, YEARLY
   const [quote, setQuote] = useState(null);
@@ -143,8 +145,8 @@ export const ExtendStayModal = ({
       }
 
       const rentFee = Number((nightlyRate * extraNights).toFixed(2));
-      const guestFee = rentFee > 0 ? Number(Math.max(0.01, rentFee * 0.02).toFixed(2)) : 0;
-      const guestVat = guestFee > 0 ? Number(Math.max(0.01, guestFee * 0.075).toFixed(2)) : 0;
+      const guestFee = rentFee > 0 ? Math.max(0.01, Math.round((rentFee * 0.02 + Number.EPSILON) * 100) / 100) : 0;
+      const guestVat = guestFee > 0 ? Math.max(0.01, Math.round((guestFee * 0.075 + Number.EPSILON) * 100) / 100) : 0;
       const guestTotal = Number((rentFee + guestFee + guestVat).toFixed(2));
 
       setQuote({
@@ -180,9 +182,11 @@ export const ExtendStayModal = ({
       transparent
       animationType="slide"
       onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.overlay}>
-        <View style={styles.container}>
+        <View style={[styles.container, { paddingBottom: 16 + insets.bottom }]}>
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -359,7 +363,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "85%",
-    paddingBottom: Platform.OS === "ios" ? 30 : 20
   },
   header: {
     flexDirection: "row",

@@ -37,6 +37,7 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
   const [gender, setGender] = useState("");
   const [referralCode, setReferralCode] = useState("");
   const [isMarketingSubscribed, setIsMarketingSubscribed] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [toast, setToast] = useState({
     visible: false,
@@ -67,6 +68,7 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
     email: "",
     password: "",
     gender: "",
+    acceptedTerms: "",
   });
 
   // Validation functions
@@ -86,6 +88,7 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
       email: "",
       password: "",
       gender: "",
+      acceptedTerms: "",
     };
     let isValid = true;
 
@@ -119,6 +122,12 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
     // Gender validation
     if (!gender) {
       newErrors.gender = "Please select your gender";
+      isValid = false;
+    }
+
+    // Terms & Privacy consent validation
+    if (!acceptedTerms) {
+      newErrors.acceptedTerms = "You must agree to the Terms of Service and Privacy Policy to create an account";
       isValid = false;
     }
 
@@ -160,6 +169,9 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
           gender: gender?.toUpperCase(), // Ensure backend enum match (MALE/FEMALE)
           referralCode: referralCode?.trim(), // Pass clean referral code
           isMarketingSubscribed,
+          acceptedTerms: true,
+          termsAcceptedAt: new Date().toISOString(),
+          termsVersion: "2026-08-22",
         });
 
         console.log("📊 [SignupScreen] Register result:", {
@@ -350,6 +362,10 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
+                autoCorrect={false}
+                spellCheck={false}
+                textContentType="emailAddress"
+                importantForAutofill="yes"
               />
               {errors.email ? (
                 <Text style={styles.errorText}>{errors.email}</Text>
@@ -374,6 +390,10 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
                   }
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  textContentType={showPassword ? 'none' : 'newPassword'}
+                  importantForAutofill="yes"
                 />
                 <TouchableOpacity
                   style={styles.eyeButton}
@@ -457,31 +477,47 @@ const SignupScreen = ({ onBack, onLogin, onSignupSuccess }) => {
               />
             </View>
 
+            {/* Required Terms & Privacy Consent Checkbox */}
+            <Checkbox
+              checked={acceptedTerms}
+              onPress={() => {
+                const next = !acceptedTerms;
+                setAcceptedTerms(next);
+                if (next && errors.acceptedTerms) {
+                  setErrors((prev) => ({ ...prev, acceptedTerms: "" }));
+                }
+              }}
+              accessibilityLabel="I agree to the Terms of Service and Privacy Policy"
+              label={
+                <Text style={styles.agreementText}>
+                  I agree to the{" "}
+                  <Text
+                    style={styles.agreementLink}
+                    onPress={() => WebBrowser.openBrowserAsync("https://www.lunest.app/terms-of-use")}
+                  >
+                    Terms of Service
+                  </Text>{" "}
+                  and{" "}
+                  <Text
+                    style={styles.agreementLink}
+                    onPress={() => WebBrowser.openBrowserAsync("https://www.lunest.app/privacy-policy")}
+                  >
+                    Privacy Policy
+                  </Text>
+                </Text>
+              }
+            />
+            {errors.acceptedTerms ? (
+              <Text style={styles.errorText}>{errors.acceptedTerms}</Text>
+            ) : null}
+
             {/* Marketing Consent Checkbox */}
             <Checkbox
-              label="I agree to receive marketing emails and updates."
+              label="I agree to receive marketing emails and updates (optional)."
               checked={isMarketingSubscribed}
               onPress={() => setIsMarketingSubscribed(!isMarketingSubscribed)}
             />
           </View>
-
-          {/* Agreement Text */}
-          <Text style={styles.agreementText}>
-            By signing up, you agree to our{" "}
-            <Text 
-              style={styles.agreementLink}
-              onPress={() => WebBrowser.openBrowserAsync("https://www.lunest.app/terms-of-use")}
-            >
-              Terms of Service
-            </Text>{" "}
-            and{" "}
-            <Text 
-              style={styles.agreementLink}
-              onPress={() => WebBrowser.openBrowserAsync("https://www.lunest.app/privacy-policy")}
-            >
-              Privacy Policy
-            </Text>
-          </Text>
 
           {/* Signup Button */}
           <TouchableOpacity

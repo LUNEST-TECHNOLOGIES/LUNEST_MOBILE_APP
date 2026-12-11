@@ -3,7 +3,6 @@ import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useCallback } from "react";
 import {
-    ActivityIndicator,
     Alert,
     FlatList,
     Platform,
@@ -18,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import useCachedFetch from "../../hooks/useCachedFetch";
 import referralService from "../../services/referralService";
+import { ListRowSkeleton } from "../../components/skeletons";
 
 /**
  * Back Arrow Icon - Same style as PaymentSettings and PersonalInfo
@@ -198,10 +198,8 @@ const CouponsScreen = () => {
         <View style={styles.headerSpacer} />
       </View>
 
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007BFF" />
-        </View>
+      {loading && !coupons?.length ? (
+        <ListRowSkeleton rows={5} avatarShape="square" />
       ) : (
         <FlatList
           data={coupons}

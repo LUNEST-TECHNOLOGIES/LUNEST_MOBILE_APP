@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -47,6 +48,8 @@ const CancelBookingModal = ({
   onConfirmCancel,
   isLoading = false,
 }) => {
+  // Sheet sits on the bottom edge: pad by the real safe-area inset, not a fixed guess
+  const insets = useSafeAreaInsets();
   const [selectedReason, setSelectedReason] = useState(null);
   const [guestNote, setGuestNote] = useState("");
 
@@ -70,6 +73,8 @@ const CancelBookingModal = ({
       transparent
       animationType="slide"
       onRequestClose={handleClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.overlay}>
         {/* Tappable backdrop */}
@@ -81,7 +86,7 @@ const CancelBookingModal = ({
           style={styles.sheetWrap}
           keyboardVerticalOffset={Platform.OS === "ios" ? 60 : 0}
         >
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             {/* ── Handle bar ── */}
             <View style={styles.handleBar} />
 
@@ -209,7 +214,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   sheetWrap: {
     justifyContent: "flex-end",
@@ -219,7 +224,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 12,
-    paddingBottom: Platform.OS === "android" ? 34 : 48,
     maxHeight: "90%",
   },
   handleBar: {

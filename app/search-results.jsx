@@ -92,6 +92,7 @@ const SearchResultsScreen = () => {
         furnished: activeFilters.furnished,
         petFriendly: activeFilters.petFriendly,
         availability: activeFilters.availability,
+        durations: activeFilters.durations?.length ? activeFilters.durations : undefined,
         page: pageParam,
         limit: 10
       };
@@ -165,11 +166,16 @@ const SearchResultsScreen = () => {
     return searchPages?.pages.flatMap((page) => page?.listings || []) || [];
   }, [searchPages]);
 
+  // Nothing matched the filters: the server sent "similar" listings instead.
+  // Show them as suggestions, never as matching results.
+  const showingSuggestions = listings.length > 0 && listings.every((item) => item.isSuggestion);
+
   // Use server total count if available, otherwise use local count
   const resultCount = useMemo(() => {
+    if (showingSuggestions) return 0;
     const lastPage = searchPages?.pages?.[searchPages.pages.length - 1];
     return lastPage?.pagination?.totalListings ?? listings.length;
-  }, [searchPages, listings]);
+  }, [searchPages, listings, showingSuggestions]);
 
   // ── Bookmarks Management ──
   const { data: bookmarkMap = {} } = useQuery({
@@ -444,6 +450,16 @@ const SearchResultsScreen = () => {
             ) : null
           }
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            showingSuggestions ? (
+              <View style={styles.suggestionBanner}>
+                <Text style={styles.suggestionTitle}>No exact matches for your filters</Text>
+                <Text style={styles.suggestionText}>
+                  Try changing a filter. Here are similar stays you might like:
+                </Text>
+              </View>
+            ) : null
+          }
           ListEmptyComponent={renderEmptyState}
           refreshControl={
             <RefreshControl
@@ -468,6 +484,23 @@ const SearchResultsScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  suggestionBanner: {
+    marginHorizontal: 4,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#F3F4FF",
+    gap: 4,
+  },
+  suggestionTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#010135",
+  },
+  suggestionText: {
+    fontSize: 12,
+    color: "#4B5563",
+  },
   container: {
     flex: 1,
     backgroundColor: "#FFFFFF",

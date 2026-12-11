@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   shimmerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: width * 2,
   },
   shimmerBand: {

@@ -227,6 +227,16 @@ const LogoutIcon = ({ size = 24, color = '#000000' }) => (
 );
 
 /**
+ * Mail Icon
+ */
+const MailIcon = ({ size = 24, color = '#000000' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="2" y="4" width="20" height="16" rx="2" stroke={color} strokeWidth={2} />
+    <Path d="M22 7L12 13L2 7" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+/**
  * Icon mapping
  */
 const iconMap = {
@@ -242,6 +252,7 @@ const iconMap = {
   chat: ChatIcon,
   legal: LegalIcon,
   logout: LogoutIcon,
+  mail: MailIcon,
 };
 
 /**
@@ -255,7 +266,8 @@ const SettingsItem = ({
   onPress,
   isLast = false,
 }) => {
-  const IconComponent = iconMap[icon] || IdentityIcon;
+  // icon="none" renders a text-only row (e.g. FAQ questions)
+  const IconComponent = icon === 'none' ? null : iconMap[icon] || IdentityIcon;
 
   return (
     <TouchableOpacity 
@@ -264,9 +276,10 @@ const SettingsItem = ({
       activeOpacity={0.7}
     >
       <View style={styles.leftContent}>
-        <IconComponent size={24} color="#000000" />
+        {IconComponent ? <IconComponent size={24} color="#000000" /> : null}
         <View style={styles.textContainer}>
           <Text style={styles.title}>{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           {badge && (
             <View
               style={[
@@ -366,6 +379,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     color: '#000000',
+    flexShrink: 1,
+  },
+  subtitle: {
+    width: '100%',
+    marginTop: -6,
+    fontSize: 13,
+    color: '#6B6B6B',
   },
   badge: {
     backgroundColor: 'rgba(76, 175, 80, 0.1)',

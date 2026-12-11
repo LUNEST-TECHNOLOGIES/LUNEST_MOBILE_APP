@@ -100,6 +100,24 @@ const FloatingBottomNav = ({
 
   const activeTab = propActiveTab || resolveActiveTab(pathname || "");
 
+  // iOS-style sliding selection lens (web/PWA phone layout): a soft grey capsule
+  // that glides to the selected tab, like the native iOS tab bar.
+  const IOS_WEB = Platform.OS === "web";
+  const [rowWidth, setRowWidth] = useState(0);
+  const activeIndex = Math.max(0, tabs.findIndex((t) => t.key === activeTab));
+  const lensX = useRef(new Animated.Value(0)).current;
+  const lensReady = useRef(false);
+  useEffect(() => {
+    if (!IOS_WEB || !rowWidth) return;
+    const target = (rowWidth / tabs.length) * activeIndex;
+    if (!lensReady.current) {
+      lensX.setValue(target);
+      lensReady.current = true;
+      return;
+    }
+    Animated.spring(lensX, { toValue: target, useNativeDriver: false, speed: 18, bounciness: 6 }).start();
+  }, [IOS_WEB, rowWidth, activeIndex, tabs.length, lensX]);
+
   const handleTabPress = (tab) => {
     if (Platform.OS !== "web") {
       Haptics.selectionAsync().catch(() => {});
@@ -120,8 +138,12 @@ const FloatingBottomNav = ({
   const isSmallScreen = screenWidth < 380;
   const isShortScreen = screenHeight < 700;
 
-  const iconSize = isSmallScreen ? 18 : isTablet ? 22 : isShortScreen ? 19 : 20;
-  const fontSize = isSmallScreen ? 10 : isTablet ? 11.5 : 10.5;
+  const iconSize = Platform.OS === "web" && !isWebDesktop
+    ? (isSmallScreen ? 22 : 24)
+    : isSmallScreen ? 18 : isTablet ? 22 : isShortScreen ? 19 : 20;
+  const fontSize = Platform.OS === "web" && !isWebDesktop
+    ? 10
+    : isSmallScreen ? 10 : isTablet ? 11.5 : 10.5;
 
   const floatingBottom = Platform.select({
     ios: Math.max(insets.bottom, 10) + 4,
@@ -162,7 +184,19 @@ const FloatingBottomNav = ({
         <View style={[StyleSheet.absoluteFill, styles.bgOverlay]} />
         <View style={styles.specularHighlight} pointerEvents="none" />
 
-        <View style={[styles.tabsRow, isWebDesktop && styles.webDesktopTabsRow]}>
+        <View
+          style={[styles.tabsRow, isWebDesktop && styles.webDesktopTabsRow, IOS_WEB && !isWebDesktop && styles.tabsRowIos]}
+          onLayout={IOS_WEB && !isWebDesktop ? (e) => setRowWidth(e.nativeEvent.layout.width) : undefined}
+        >
+          {IOS_WEB && !isWebDesktop && rowWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.iosLens,
+                { width: rowWidth / tabs.length, transform: [{ translateX: lensX }] },
+              ]}
+            />
+          )}
           {tabs.map((tab) => {
             const isActive = activeTab === tab.key;
             const IconComponent = tab.Icon;
@@ -220,12 +254,12 @@ const FloatingBottomNav = ({
                       styles.capsule,
                       isWebDesktop && styles.webDesktopCapsule,
                       isWebCompactRail && styles.webDesktopCompactCapsule,
-                      isActive && styles.capsuleActive,
+                      isActive && !(IOS_WEB && !isWebDesktop) && styles.capsuleActive,
                       pressed && Platform.OS !== "ios" && styles.pressed,
                       { transform: [{ scale: pressScales[tab.key] }] },
                     ]}
                   >
-                    {isActive && !isWebDesktop && <View style={styles.activeTopIndicator} pointerEvents="none" />}
+                    {isActive && !isWebDesktop && !IOS_WEB && <View style={styles.activeTopIndicator} pointerEvents="none" />}
 
                     {isProfileTab && resolvedAvatarUri ? (
                       <View
@@ -271,7 +305,8 @@ const FloatingBottomNav = ({
                         {
                           fontSize: isWebDesktop ? 14 : fontSize,
                           color: textColor,
-                          fontWeight: isActive ? "700" : "500",
+                          fontWeight: isActive ? (IOS_WEB ? "600" : "700") : "500",
+                          ...(IOS_WEB && !isWebDesktop && styles.iosLabel),
                         },
                       ]}
                       numberOfLines={1}
@@ -350,10 +385,16 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 14,
     ...(Platform.OS === "web" && {
-      backdropFilter: "blur(24px) saturate(190%)",
-      WebkitBackdropFilter: "blur(24px) saturate(190%)",
-      backgroundColor: "rgba(255, 255, 255, 0.80)",
-      boxShadow: "0 10px 30px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06)",
+      // iOS 26-style glass: full capsule, strong frosted blur, hairline edge.
+      borderRadius: 999,
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+      borderWidth: 0.5,
+      borderColor: "rgba(0, 0, 0, 0.08)",
+      backdropFilter: "blur(30px) saturate(180%)",
+      WebkitBackdropFilter: "blur(30px) saturate(180%)",
+      backgroundColor: "rgba(255, 255, 255, 0.72)",
+      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0.5px 0 rgba(255, 255, 255, 0.9)",
     }),
   },
   webDesktopContainer: {
@@ -394,6 +435,23 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.85)",
     borderRadius: 1,
     zIndex: 5,
+  },
+  tabsRowIos: {
+    gap: 0,
+    position: "relative",
+  },
+  iosLens: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 999,
+    backgroundColor: "rgba(0, 0, 0, 0.06)",
+  },
+  iosLabel: {
+    letterSpacing: 0.1,
+    marginTop: 2,
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
   },
   tabsRow: {
     flexDirection: "row",

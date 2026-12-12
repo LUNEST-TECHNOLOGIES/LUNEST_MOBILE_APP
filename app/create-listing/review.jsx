@@ -37,6 +37,8 @@ import authService from "../../src/services/authService";
 import draftListingService from "../../src/services/draftListingService";
 import { fetchHostData, getHostAvatarUrl } from "../../src/services/hostService";
 import listingService from "../../src/services/listingService";
+import mediaUploadService from "../../src/services/mediaUploadService";
+import { Image as ExpoImage } from "expo-image";
 import toastService from "../../src/services/toastService";
 import { formatAmenitiesList, formatAmenityLabel } from "../../src/utils/amenityUtils";
 import { formatAdditionalRules, formatHouseRules, normalizeAdditionalRulesText } from "../../src/utils/houseRules";
@@ -365,11 +367,19 @@ const Review = () => {
   // Combine media for rendering
   const media = useMemo(() => {
     const vids = videos.map((v) => ({ uri: v, type: "video" }));
+    // Photos uploaded this session still have their compressed copy on the
+    // phone: show that (instant) instead of downloading the S3 original again.
+    const localByServer = new Map();
+    mediaUploadService
+      .getDraftUploads((draftData && draftData.draftId) || draftId)
+      .forEach((t) => {
+        if (t.serverUrl && t.localUri && !/^https?:/i.test(t.localUri)) localByServer.set(t.serverUrl, t.localUri);
+      });
     const imgs = photos
-      .map((p) => ({
-        uri: typeof p === "string" ? p : p?.uri || p?.url,
-        type: "image",
-      }))
+      .map((p) => {
+        const uri = typeof p === "string" ? p : p?.uri || p?.url;
+        return { uri: localByServer.get(uri) || uri, remote: uri, type: "image" };
+      })
       .filter((p) => Boolean(p.uri));
     
     const allMedia = [...vids, ...imgs];
@@ -380,7 +390,7 @@ const Review = () => {
     });
     
     return allMedia;
-  }, [photos, videos]);
+  }, [photos, videos, draftData, draftId]);
 
   const selectedAmenities = safeParseArray(mergedData.selectedAmenities);
   const customAmenities = safeParseArray(mergedData.customAmenities);
@@ -927,10 +937,14 @@ const Review = () => {
                 }
 
                 return (
-                  <Image
+                  <ExpoImage
                     key={`img-${index}`}
                     source={{ uri: item.uri }}
                     style={styles.previewImage}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={item.remote}
+                    transition={120}
                     onError={(error) => {
                       console.warn(
                         "[Review] Image failed to load:",

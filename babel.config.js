@@ -1,6 +1,7 @@
 module.exports = function (api) {
-  api.cache(true);
   const isProduction = process.env.NODE_ENV === 'production' || process.env.EXPO_PUBLIC_APP_ENV === 'production';
+  // Cache per mode, so a dev cache can never leak console output into a production bundle.
+  api.cache.using(() => isProduction);
   return {
     presets: [
       ['babel-preset-expo', { jsxImportSource: 'nativewind' }],
@@ -8,8 +9,9 @@ module.exports = function (api) {
     ],
     plugins: [
       'react-native-reanimated/plugin',
-      // Strip all console.log/warn/info/debug calls in production builds for security
-      ...(isProduction ? [['transform-remove-console', { exclude: ['error'] }]] : []),
+      // Production (store builds, OTA updates, web/PWA): strip every console call, errors included —
+      // error logs can carry API responses, tokens or personal details.
+      ...(isProduction ? ['transform-remove-console'] : []),
     ],
   };
 };

@@ -286,7 +286,10 @@ const styles = StyleSheet.create({
       default: { shadowColor: NAVY, shadowOpacity: 0.22, shadowRadius: 30, shadowOffset: { width: 0, height: 16 } },
     }),
   },
-  glassTint: { backgroundColor: "rgba(255,255,255,0.55)" },
+  glassTint: {
+    backgroundColor: Platform.OS === "web" ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.55)",
+    ...Platform.select({ web: { backdropFilter: "blur(28px) saturate(180%)", WebkitBackdropFilter: "blur(28px) saturate(180%)" }, default: {} }),
+  },
   glassInner: {
     paddingTop: 24,
     paddingBottom: 14,

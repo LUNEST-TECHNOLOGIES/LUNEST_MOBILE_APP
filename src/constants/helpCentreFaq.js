@@ -57,7 +57,8 @@ export const HELP_CENTRE_FAQ = [
       },
       {
         q: "When do I get paid?",
-        a: "Payouts are processed **24–48 hours** after guest check-in, minus **LUNEST’s** service fee. You can track your earnings in the Wallet section of your dashboard.",
+        a: "Guest payments are held safely in **escrow** and released to your **LUNEST wallet** after a **successful check-in**, minus **LUNEST’s** service fee. You can track your earnings and withdraw from the **Wallet**.",
+        slug: "is-my-money-safe",
       },
       {
         q: "What documents do I need for verification?",
@@ -112,7 +113,8 @@ export const HELP_CENTRE_FAQ = [
       },
       {
         q: "How long do refunds take?",
-        a: "Refunds are processed within **3–7 business days**, depending on your bank or payment method. You’ll get a notification once it’s processed.",
+        a: "Any eligible refund—including **caution fees** and **refundable rent**—is calculated automatically and credited to your **LUNEST wallet** as soon as the cancellation is confirmed.",
+        slug: "cancellation-and-refunds",
       },
       {
         q: "Is my money safe when I book?",

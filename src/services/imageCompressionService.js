@@ -403,11 +403,21 @@ class ImageCompressionService {
            throw new Error("Video.compress missing");
         }
 
+        // Already small (e.g. iOS picker exported it at 720p): re-encoding
+        // costs time and quality for little gain.
+        const originalSize = await this.getFileSize(videoUri);
+        if (originalSize && originalSize < 8 * 1024 * 1024) {
+          return { uri: videoUri, size: originalSize, compressed: false };
+        }
+
+        // 720p at ~2.5 Mbps: sharp on a phone screen, ~19 MB per minute.
         const compressedUri = await Video.compress(
             videoUri,
             {
-              compressionMethod: 'auto',
-              // We could add more options here if react-native-compressor supported target size directly
+              compressionMethod: 'manual',
+              maxSize: 1280,
+              bitrate: 2_500_000,
+              minimumFileSizeForCompress: 0,
             },
             (progress) => {
                if (onProgress) onProgress(progress);

@@ -1,13 +1,27 @@
 import { Platform } from "react-native";
-import * as Notifications from "expo-notifications";
 import apiClient from "./apiClient";
 import toastService from "./toastService";
 import { isEnabled as isNotificationTypeEnabled } from "./notificationPreferences";
 
+// Loaded lazily: expo-notifications pulls in native modules (ExpoApplication)
+// that some Expo Go builds lack, and a throw at import time would break every
+// screen that imports this service. Callers already sit inside try/catch.
+let notificationsModule;
+const loadNotifications = () => {
+  if (notificationsModule !== undefined) return notificationsModule;
+  try {
+    notificationsModule = require("expo-notifications");
+  } catch (e) {
+    console.warn("[NotificationService] expo-notifications unavailable:", e?.message);
+    notificationsModule = null;
+  }
+  return notificationsModule;
+};
+
 // Configure foreground notification behavior for native platforms
 if (Platform.OS !== "web") {
   try {
-    Notifications.setNotificationHandler({
+    loadNotifications()?.setNotificationHandler({
       handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
@@ -55,6 +69,8 @@ class NotificationService {
 
     // 2. iOS and Android Native Permission
     try {
+      const Notifications = loadNotifications();
+      if (!Notifications) return 'undetermined';
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
       
@@ -128,6 +144,8 @@ class NotificationService {
     // Native push notification
     if (Platform.OS !== 'web') {
       try {
+        const Notifications = loadNotifications();
+        if (!Notifications) return null;
         return await Notifications.scheduleNotificationAsync({
           content: {
             title,

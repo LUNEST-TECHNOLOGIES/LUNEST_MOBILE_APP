@@ -42,6 +42,9 @@ async function downloadFontFile(name, asset) {
   if ((await fileSize(target)) >= MIN_FONT_BYTES) return target;
 
   await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {});
+  // Expo Go's per-app cache folder can be missing (e.g. after the cache was
+  // cleared): downloadAsync won't create it.
+  await FileSystem.makeDirectoryAsync(FileSystem.cacheDirectory, { intermediates: true }).catch(() => {});
   const result = await FileSystem.downloadAsync(remote, target);
   if (result?.status && result.status >= 400) throw new Error(`Font ${name} download failed (${result.status})`);
   if ((await fileSize(target)) < MIN_FONT_BYTES) {
@@ -61,8 +64,16 @@ function safeFontSource(name, moduleId) {
     downloaded: false,
     localUri: null,
     async downloadAsync() {
-      this.localUri = await downloadFontFile(name, asset);
-      this.downloaded = true;
+      try {
+        this.localUri = await downloadFontFile(name, asset);
+      } catch (error) {
+        // Our checked download failed: fall back to expo-asset's own download
+        // rather than failing every icon on screen.
+        console.warn(`[iconFonts] ${name}: falling back to standard download:`, error?.message);
+        await asset.downloadAsync();
+        this.localUri = asset.localUri;
+      }
+      this.downloaded = !!this.localUri;
     },
   };
 }

@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import apiClient from "./apiClient";
 import toastService from "./toastService";
+import { isEnabled as isNotificationTypeEnabled } from "./notificationPreferences";
 
 // Configure foreground notification behavior for native platforms
 if (Platform.OS !== "web") {
@@ -92,6 +93,8 @@ class NotificationService {
    * Show a native/web push notification
    */
   async showPushNotification(title, body, options = {}) {
+    // Respect Profile > Notification Settings for this type (options.category).
+    if (options.category && !(await isNotificationTypeEnabled(options.category))) return null;
     // Always show in-app toast as feedback
     toastService.show(body, options.type || 'INFO', options.duration || 5000);
     
@@ -207,6 +210,7 @@ class NotificationService {
     return this.showPushNotification(title, message, {
       type: 'SUCCESS',
       duration: 6000,
+      category: 'bookingConfirmation',
       tag: `booking-${bookingData.bookingId || 'new'}`,
       data: bookingData,
       onPress: (data) => {

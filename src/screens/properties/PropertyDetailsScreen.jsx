@@ -72,6 +72,7 @@ import { formatCurrency } from "../../utils/currency";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 import { orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 import ShieldTickIcon from "../../assets/icons/shield-tick.svg";
+import VirtualTourIcon from "../../assets/icons/virtual-tour.svg";
 import StarIcon from "../../assets/icons/star.svg";
 import ArrowLeftIcon from "../../assets/icons/arrow-left.svg";
 import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
@@ -1439,7 +1440,7 @@ const PropertyDetailsScreen = () => {
 
         <View style={{ position: 'absolute', bottom: 20, right: 20 }}>
           <Pressable style={styles.virtualTourButton}>
-            <ShieldTickIcon width={18} height={18} />
+            <VirtualTourIcon width={18} height={18} />
             <Text style={styles.virtualTourText}>Take Virtual tour</Text>
           </Pressable>
           <View style={styles.comingSoonBadge}>

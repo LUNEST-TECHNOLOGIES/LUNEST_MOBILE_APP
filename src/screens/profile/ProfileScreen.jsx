@@ -274,6 +274,14 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
       },
     },
     {
+      id: "notifications",
+      icon: "notification",
+      title: "Notification Settings",
+      onPress: () => {
+        router.push("/notification-settings");
+      },
+    },
+    {
       id: "privacy",
       icon: "privacy",
       title: "Privacy & Sharing",

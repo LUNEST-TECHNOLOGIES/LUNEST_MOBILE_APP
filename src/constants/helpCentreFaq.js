@@ -1,5 +1,6 @@
 // Help Centre FAQ, grouped as in the Figma design (help center, node 108:48975).
-// Text in **double asterisks** is shown bold.
+// Text in **double asterisks** is shown bold. `slug` links to the full
+// article on the website (src/constants/helpArticles.js).
 
 export const HELP_CENTRE_FAQ = [
   {
@@ -24,6 +25,26 @@ export const HELP_CENTRE_FAQ = [
       {
         q: "Is my payment secure?",
         a: "**Absolutely.** All payments on **LUNEST** are encrypted and processed through **verified** channels. Your card details are never stored on our servers.",
+      },
+      {
+        q: "Can I find the right space for my needs?",
+        a: "**Yes.** LUNEST’s smart search helps you discover spaces by **location**, **property type**, **budget**, **rental duration** and other preferences. If nothing matches every filter, we show **similar spaces nearby** and label them as suggestions.",
+        slug: "find-the-right-space",
+      },
+      {
+        q: "Can I see the property before I pay?",
+        a: "**Yes.** Review the **photos and videos**, **amenities**, **house rules**, **cancellation policy**, **location** and **price breakdown** before booking. Where available, LUNEST may also offer **virtual access** so you can explore a space remotely.",
+        slug: "see-property-before-paying",
+      },
+      {
+        q: "Will I know the full cost before booking?",
+        a: "**Yes.** Pricing is **100% transparent**: rent, property service charge, the platform fee (**5% + 7.5% VAT** on the fee) and any **caution deposit** are itemised in the **Booking Summary** before you confirm—with **no hidden agent commissions** or agreement fees.",
+        slug: "full-cost-before-booking",
+      },
+      {
+        q: "How do tenancy agreements and documents work?",
+        a: "LUNEST automatically generates your **tenancy agreement**, **invoice** and **payment receipt** once your booking is confirmed. Download them as **PDFs** from **Bookings > your booking**; copies are also sent to your **registered email**.",
+        slug: "tenancy-agreements-and-documents",
       },
     ],
   },
@@ -93,11 +114,31 @@ export const HELP_CENTRE_FAQ = [
         q: "How long do refunds take?",
         a: "Refunds are processed within **3–7 business days**, depending on your bank or payment method. You’ll get a notification once it’s processed.",
       },
+      {
+        q: "Is my money safe when I book?",
+        a: "**Yes.** LUNEST uses a secure **in-app wallet** and **escrow**. Your payment and caution deposit are held in escrow and only released after a **successful check-in**. Always pay **inside the app**—never by direct transfer to a host.",
+        slug: "is-my-money-safe",
+      },
+      {
+        q: "What is the cancellation and refund policy?",
+        a: "You can cancel in the app based on the host’s policy (**Flexible**, **Moderate** or **Strict**), shown on the property page and in the Booking Summary. Any eligible refund—including **caution fees** and **refundable rent**—is calculated automatically and credited to your **LUNEST wallet**.",
+        slug: "cancellation-and-refunds",
+      },
     ],
   },
   {
     category: "General",
     items: [
+      {
+        q: "What is **LUNEST**?",
+        a: "**LUNEST** is a smarter property rental platform for discovering, booking and listing **verified spaces** across Nigeria—homes, apartments, short stays, hostels, hotels, offices, workspaces and more.",
+        slug: "what-is-lunest",
+      },
+      {
+        q: "Do I still need a rental agent?",
+        a: "**No.** LUNEST connects you **directly with property owners and hosts**, removing traditional agent fees and middlemen. You can **message the host** from the property page—keep chats and payments inside LUNEST so they stay protected.",
+        slug: "do-i-need-a-rental-agent",
+      },
       {
         q: "How can I contact **LUNEST** support?",
         a: "Go to the **Support tab** in the app to **chat with us**, **report a problem**, or **visit the Help Centre**. We’re available **24/7**.",

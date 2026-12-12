@@ -20,7 +20,7 @@ import OutlineBottom from "../../assets/icons/help-center/lunest-outline-bottom.
 import OutlineTop from "../../assets/icons/help-center/lunest-outline-top.svg";
 import SearchIcon from "../../assets/icons/help-center/search.svg";
 import { SettingsSection } from "../../components/profile";
-import { HELP_ARTICLES, helpArticleUrl } from "../../constants/helpArticles";
+import { helpArticleUrl } from "../../constants/helpArticles";
 import { HELP_CENTRE_FAQ, plainText } from "../../constants/helpCentreFaq";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -81,6 +81,11 @@ function FaqItem({ item, open, onToggle }) {
       {open && (
         <View style={styles.faqAnswerBox}>
           <RichText text={item.a} style={styles.faqAnswer} boldStyle={styles.faqAnswerBold} />
+          {item.slug ? (
+            <Pressable onPress={() => openArticle(item.slug)} hitSlop={6} accessibilityRole="link">
+              <Text style={styles.readMore}>Read the full article</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
     </View>
@@ -88,8 +93,8 @@ function FaqItem({ item, open, onToggle }) {
 }
 
 // Help Centre (Figma "help center"): blue welcome header with search, the FAQ
-// as expandable questions grouped by category, then website articles and
-// Contact Support.
+// as expandable questions grouped by category (some link to the full article
+// on the website), then Contact Support.
 export default function HelpCenterScreen() {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -104,17 +109,6 @@ export default function HelpCenterScreen() {
           (it) => !q || plainText(it.q).toLowerCase().includes(q) || plainText(it.a).toLowerCase().includes(q),
         ),
       })).filter((g) => g.items.length > 0),
-    [q],
-  );
-
-  const articleItems = useMemo(
-    () =>
-      HELP_ARTICLES.filter((a) => !q || a.question.toLowerCase().includes(q)).map((a) => ({
-        id: a.slug,
-        icon: "none",
-        title: a.question,
-        onPress: () => openArticle(a.slug),
-      })),
     [q],
   );
 
@@ -214,7 +208,6 @@ export default function HelpCenterScreen() {
           )}
         </View>
 
-        {articleItems.length > 0 && <SettingsSection title="More articles" items={articleItems} />}
         <SettingsSection title="Support" items={supportItems} />
       </ScrollView>
     </SafeAreaView>
@@ -303,5 +296,6 @@ const styles = StyleSheet.create({
   faqAnswerBox: { padding: 10 },
   faqAnswer: { fontSize: 10, lineHeight: 14, color: "#000000" },
   faqAnswerBold: { fontWeight: "700" },
+  readMore: { fontSize: 11, fontWeight: "600", color: "#192DFF", marginTop: 8 },
   emptyText: { fontSize: 14, lineHeight: 20, color: "#6B6B6B" },
 });

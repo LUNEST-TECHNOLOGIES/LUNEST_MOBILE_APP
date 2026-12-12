@@ -123,6 +123,14 @@
         "projectId": "33dd6ebf-5088-4f44-8735-b398277ac23c"
       }
     },
-    "owner": "geminiking3"
+    "owner": "geminiking3",
+    "updates": {
+      "url": "https://u.expo.dev/33dd6ebf-5088-4f44-8735-b398277ac23c",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }

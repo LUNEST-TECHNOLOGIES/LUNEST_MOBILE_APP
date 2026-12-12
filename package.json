@@ -15,7 +15,9 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "postinstall": "node scripts/patch-css-interop-metro.cjs"
+    "postinstall": "node scripts/patch-css-interop-metro.cjs",
+    "update:production": "eas update --channel production --environment production --non-interactive --message",
+    "update:preview": "eas update --channel preview --environment preview --non-interactive --message"
   },
   "jest": {
     "preset": "jest-expo",
@@ -76,6 +78,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "expo-video": "~58.0.14",
     "expo-video-thumbnails": "~58.0.3",
     "expo-web-browser": "~58.1.0",

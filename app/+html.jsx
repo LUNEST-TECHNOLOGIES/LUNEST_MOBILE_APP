@@ -93,22 +93,22 @@ export default function Root({ children }) {
                       console.warn('⚠️ [LUNEST PWA] ServiceWorker registration deferred:', err && err.message ? err.message : err);
                     });
 
-                    // Keep the active input's keyboard/caret intact while an update arrives.
+                    // A new release took control. The app shows its "Update ready" modal
+                    // (AppUpdatePrompt) and reloads only when the user taps Restart now.
+                    // Before the app has mounted (boot screen), reload straight away as before.
                     var refreshing = false;
-                    var pendingReload = false;
-                    function applyPendingUpdate() {
-                      if (!pendingReload || refreshing) return;
-                      var active = document.activeElement;
-                      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return;
-                      refreshing = true;
-                      window.location.reload();
-                    }
+                    var hadController = !!navigator.serviceWorker.controller;
+                    window.__lunestApplyUpdate = null;
                     navigator.serviceWorker.addEventListener('controllerchange', function() {
-                      pendingReload = true;
-                      applyPendingUpdate();
-                    });
-                    document.addEventListener('focusout', function() {
-                      if (pendingReload) setTimeout(applyPendingUpdate, 1000);
+                      if (!hadController) { hadController = true; return; } // first install, not an update
+                      if (refreshing) return;
+                      window.__lunestApplyUpdate = function() {
+                        if (refreshing) return;
+                        refreshing = true;
+                        window.location.reload();
+                      };
+                      if (!window.__lunestUpdatePromptMounted) { window.__lunestApplyUpdate(); return; }
+                      try { window.dispatchEvent(new Event('lunest-update-ready')); } catch (_) {}
                     });
 
                     // Check for updates when user returns to app safely

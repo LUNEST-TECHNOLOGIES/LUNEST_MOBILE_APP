@@ -13,6 +13,7 @@ import { ProductTourOverlay } from "../src/components/tour";
 import { useReferralTracker } from "../src/hooks/useReferralTracker";
 import OfflineBanner from "../src/components/common/OfflineBanner";
 import GlobalToast from "../src/components/common/GlobalToast";
+import AppUpdatePrompt from "../src/components/common/AppUpdatePrompt";
 import ErrorBoundary from "../src/components/common/ErrorBoundary";
 import apiClient from "../src/services/apiClient";
 import authService from "../src/services/authService";
@@ -185,6 +186,7 @@ export default function RootLayout() {
                 )}
                 <CookieConsentBanner />
                 <GlobalToast />
+                <AppUpdatePrompt />
               </SafeAreaProvider>
             </AccountStatusProvider>
           </UserModeProvider>

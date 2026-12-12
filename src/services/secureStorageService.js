@@ -5,7 +5,6 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
-import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
@@ -28,7 +27,10 @@ class SecureStorageService {
         try {
             let key = await AsyncStorage.getItem(WEB_ENCRYPTION_KEY);
             if (!key) {
-                // Generate a random key for web encryption
+                // Generate a random key for web encryption. expo-crypto is
+                // loaded only here (web): a top-level import made every screen
+                // fail on phones whose Expo Go lacked the native module.
+                const Crypto = require('expo-crypto');
                 key = await Crypto.digestStringAsync(
                     Crypto.CryptoDigestAlgorithm.SHA256,
                     `${Date.now()}_${Math.random()}_lunest_secure`

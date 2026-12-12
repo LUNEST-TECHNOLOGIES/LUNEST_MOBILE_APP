@@ -109,10 +109,7 @@ axiosInstance.interceptors.response.use(
       isRedirectingToLogin = true;
       console.warn("[Axios] Token refresh failed — clearing session and redirecting to Login");
 
-      notificationService.show({
-        message: "Session expired. Please login again.",
-        type: TOAST_TYPE.WARNING,
-      });
+      notificationService.show("Session expired. Please log in again.", TOAST_TYPE.WARNING);
 
       authService.logout();
       isRedirectingToLogin = false;

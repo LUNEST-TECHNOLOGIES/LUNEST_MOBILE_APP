@@ -1,10 +1,6 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { usePathname, useRouter, useSegments } from "expo-router";
 import React from "react";
-import { Platform } from "react-native";
-// Android: the same floating glass bar as web/PWA (JS tabs) instead of the
-// Material bottom bar. Explicit extension: "./_layout" would resolve to this file.
-import GuestGlassTabLayout from "./_layout.jsx";
 import { StatusBar, View } from "react-native";
 import {
   DeactivatedAccountBanner,
@@ -37,11 +33,7 @@ const resolveGuestTab = (pathname = "") => {
   return "home";
 };
 
-export default function TabLayoutEntry() {
-  return Platform.OS === "android" ? <GuestGlassTabLayout /> : <GuestNativeTabLayout />;
-}
-
-function GuestNativeTabLayout() {
+export default function GuestNativeTabLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const segments = useSegments();

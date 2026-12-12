@@ -100,10 +100,9 @@ const FloatingBottomNav = ({
 
   const activeTab = propActiveTab || resolveActiveTab(pathname || "");
 
-  // iOS-style glass capsule with a sliding selection lens: web/PWA and Android
-  // (iOS itself uses the native Liquid Glass tab bar). A soft grey capsule
-  // glides to the selected tab, like the native iOS tab bar.
-  const IOS_WEB = Platform.OS === "web" || Platform.OS === "android";
+  // iOS-style sliding selection lens (web/PWA phone layout): a soft grey capsule
+  // that glides to the selected tab, like the native iOS tab bar.
+  const IOS_WEB = Platform.OS === "web";
   const [rowWidth, setRowWidth] = useState(0);
   const activeIndex = Math.max(0, tabs.findIndex((t) => t.key === activeTab));
   const lensX = useRef(new Animated.Value(0)).current;
@@ -139,10 +138,10 @@ const FloatingBottomNav = ({
   const isSmallScreen = screenWidth < 380;
   const isShortScreen = screenHeight < 700;
 
-  const iconSize = IOS_WEB && !isWebDesktop
+  const iconSize = Platform.OS === "web" && !isWebDesktop
     ? (isSmallScreen ? 22 : 24)
     : isSmallScreen ? 18 : isTablet ? 22 : isShortScreen ? 19 : 20;
-  const fontSize = IOS_WEB && !isWebDesktop
+  const fontSize = Platform.OS === "web" && !isWebDesktop
     ? 10
     : isSmallScreen ? 10 : isTablet ? 11.5 : 10.5;
 
@@ -397,17 +396,6 @@ const styles = StyleSheet.create({
       backgroundColor: "rgba(255, 255, 255, 0.72)",
       boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0.5px 0 rgba(255, 255, 255, 0.9)",
     }),
-    ...(Platform.OS === "android" && {
-      // Same capsule as web; Android has no cheap live backdrop blur, so a
-      // near-opaque frosted white keeps text behind it from showing through.
-      borderRadius: 999,
-      paddingVertical: 4,
-      paddingHorizontal: 4,
-      borderWidth: 0.5,
-      borderColor: "rgba(0, 0, 0, 0.08)",
-      backgroundColor: "rgba(255, 255, 255, 0.94)",
-      elevation: 12,
-    }),
   },
   webDesktopContainer: {
     width: "100%",
@@ -436,7 +424,7 @@ const styles = StyleSheet.create({
         ? "rgba(255, 255, 255, 0.0)"
         : Platform.OS === "web"
           ? "rgba(255, 255, 255, 0.35)"
-          : "rgba(255, 255, 255, 0)",
+          : "rgba(255, 255, 255, 0.94)",
   },
   specularHighlight: {
     position: "absolute",

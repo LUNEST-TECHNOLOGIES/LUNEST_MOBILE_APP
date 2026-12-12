@@ -11,6 +11,7 @@ import configService from "../../services/configService";
 import listingService from "../../services/listingService";
 import { isVideoMedia, orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
 import PropertyCard from "../PropertyCard";
+import { Image as ExpoImage } from "expo-image";
 import { HorizontalPropertySkeleton } from "../skeletons";
 import SectionHeader from "./SectionHeader";
 import { formatPlace } from "../../utils/listingLocation";
@@ -31,6 +32,11 @@ const topPickSignature = (item) =>
 const sameTopPicks = (a = [], b = []) =>
   a.length === b.length && a.every((item, index) => topPickSignature(item) === topPickSignature(b[index]));
 
+// Last Top Picks shown, kept for the app session: when Home is shown again the
+// section draws these at once (no skeleton, no card remount, images straight
+// from the memory cache) while fresh data loads in the background.
+let cachedTopPicks = [];
+
 const TopPicksSection = ({
   externalListings,
   bookmarkMap = {},
@@ -42,8 +48,17 @@ const TopPicksSection = ({
   const { width: screenWidth } = useWindowDimensions();
   const isTablet = screenWidth >= 768;
   const carouselCardWidth = isTablet ? 220 : 170;
-  const [listings, setListings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [listings, setListings] = useState(() => cachedTopPicks);
+  const [loading, setLoading] = useState(() => cachedTopPicks.length === 0);
+
+  useEffect(() => {
+    if (!listings.length) return;
+    cachedTopPicks = listings;
+    // Warm the memory+disk cache for every card photo so scrolling the carousel
+    // and coming back to Home never waits on the network again.
+    const uris = listings.map((l) => l.image?.uri).filter(Boolean);
+    if (uris.length) ExpoImage.prefetch(uris, "memory-disk").catch(() => {});
+  }, [listings]);
 
   useEffect(() => {
     // If external listings are provided, use them (from HomeScreen location-based filtering)
@@ -142,7 +157,7 @@ const TopPicksSection = ({
           console.log("[TopPicksSection] First transformed listing image:", transformedExternal[0]?.image);
         } catch (error) {
           console.error("❌ [TopPicksSection] Error transforming listings:", error);
-          setListings([]);
+          // Keep what is on screen rather than blanking the section.
         } finally {
           setLoading(false);
         }
@@ -157,7 +172,8 @@ const TopPicksSection = ({
 
   const loadTopPickListings = async () => {
     try {
-      setLoading(true);
+      // Only show the skeleton when there is nothing to show yet.
+      if (!cachedTopPicks.length) setLoading(true);
 
       // Fetch published listings (AVAILABLE and BOOKED) with limit for top picks
       const baseURL = await configService.getBaseURL();
@@ -244,7 +260,7 @@ const TopPicksSection = ({
         setListings([]);
       }
     } catch (error) {
-      setListings([]);
+      // Network blip: keep the cards already shown.
     } finally {
       setLoading(false);
     }

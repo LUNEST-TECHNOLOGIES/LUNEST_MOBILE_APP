@@ -25,6 +25,17 @@ class ToastService {
    * Show a toast notification
    */
   show(message, type = TOAST_TYPE.INFO, duration = 3000) {
+    // Accept show({ message, type, duration }) and Error objects too: the
+    // toast renders `message` inside <Text>, and an object there crashes the
+    // whole app ("Objects are not valid as a React child").
+    if (message && typeof message === "object") {
+      const obj = message;
+      message = obj.message ?? obj.userMessage ?? obj.text ?? "";
+      if (obj.type && type === TOAST_TYPE.INFO) type = obj.type;
+      if (obj.duration && duration === 3000) duration = obj.duration;
+    }
+    message = typeof message === "string" ? message : String(message ?? "");
+    if (!message.trim()) return;
     this.listeners.forEach((callback) => {
       callback({ message, type, duration });
     });

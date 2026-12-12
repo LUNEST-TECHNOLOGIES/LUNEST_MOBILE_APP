@@ -1,6 +1,10 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useRouter, useSegments } from "expo-router";
 import React from "react";
+import { Platform } from "react-native";
+// Android: the same floating glass bar as web/PWA (JS tabs) instead of the
+// Material bottom bar. Explicit extension: "./_layout" would resolve to this file.
+import HostGlassTabLayout from "./_layout.jsx";
 import { ActivityIndicator, StatusBar, View } from "react-native";
 import {
   DeactivatedAccountBanner,
@@ -14,7 +18,11 @@ import { nativeTabIcon } from "../../src/components/shared/nativeTabIcon";
 // An opaque scene keeps the iOS glass tab bar from tinting dark while a tab switches.
 const TAB_SCENE_STYLE = { backgroundColor: "#FFFFFF" };
 
-export default function HostNativeTabLayout() {
+export default function TabLayoutEntry() {
+  return Platform.OS === "android" ? <HostGlassTabLayout /> : <HostNativeTabLayout />;
+}
+
+function HostNativeTabLayout() {
   const router = useRouter();
   const segments = useSegments();
   const isHostTabRoute = segments[0] === "(host-tabs)";

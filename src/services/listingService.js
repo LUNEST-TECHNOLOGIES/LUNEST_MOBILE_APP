@@ -10,6 +10,7 @@ import apiClient from "./apiClient";
 import authService from "./authService";
 import configService from "./configService";
 import logService from "./logService";
+import { MULTIPART_MIN_BYTES, multipartUploadVideo } from "./multipartUpload";
 import NetworkErrorHandler from "./networkErrorHandler";
 import storageService from "./storageService";
 import { formatAmenitiesList } from "../utils/amenityUtils";
@@ -1100,8 +1101,32 @@ class ListingService {
 
       if (ext.length > 5) ext = "mp4";
 
-      // STEP 2: Request presigned upload URL from backend
       const cleanBase = (await configService.getBaseURL()).replace(/\/$/, "");
+
+      // STEP 1b: Large files on iOS/Android go up in parallel parts (S3 multipart).
+      // Any failure falls through to the single presigned PUT below.
+      if (Platform.OS !== "web" && LegacyFileSystem?.createUploadTask && /^file:/i.test(videoUri || "")) {
+        try {
+          const info = await LegacyFileSystem.getInfoAsync(videoUri);
+          if (info?.exists && info.size >= MULTIPART_MIN_BYTES) {
+            const apiBase = cleanBase.endsWith("/v1") ? cleanBase : `${cleanBase}/v1`;
+            console.log(`[ListingService] Parallel multipart upload (${Math.round(info.size / 1048576)} MB)`);
+            const url = await multipartUploadVideo({
+              apiBase,
+              token,
+              fileUri: videoUri,
+              size: info.size,
+              contentType: mimeType,
+              onProgress,
+            });
+            if (url) return { success: true, url: String(url) };
+          }
+        } catch (multipartErr) {
+          console.warn("[ListingService] Multipart upload fell back to single PUT:", multipartErr?.message);
+        }
+      }
+
+      // STEP 2: Request presigned upload URL from backend
       const presignedEndpoint = cleanBase.endsWith("/v1")
         ? `${cleanBase}/listings/presigned-upload-url`
         : `${cleanBase}/v1/listings/presigned-upload-url`;

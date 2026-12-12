@@ -41,6 +41,7 @@ import { mergeTaskIntoList, taskMatches, uniqueList } from "../../src/utils/list
 
 const MAX_PROPERTY_PHOTOS = 15;
 const MAX_VIDEOS = 3;
+const MAX_VIDEO_SECONDS = 120;
 const GRID_GAP = 12;
 
 
@@ -314,11 +315,20 @@ const Photos = () => {
         // Go too): a 4K/HEVC phone video shrinks ~5–10x before upload, and
         // H.264 plays everywhere, unlike HEVC on many Android phones and browsers.
         videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+        videoMaxDuration: MAX_VIDEO_SECONDS,
         preferredAssetRepresentationMode:
           ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
+        // expo-image-picker reports duration in milliseconds (null if unknown).
+        const durationMs = Number(result.assets[0]?.duration) || 0;
+        if (durationMs > MAX_VIDEO_SECONDS * 1000) {
+          toastService.showError(
+            `Videos can be up to ${MAX_VIDEO_SECONDS / 60} minutes. Trim this one and try again.`,
+          );
+          return;
+        }
         const selectedAssets = result.assets.slice(0, 1);
         const newLocalUris = selectedAssets.map((a) => a.uri);
         const updatedVideos = uniqueList([...displayVideos, ...newLocalUris]).slice(0, MAX_VIDEOS);
@@ -587,7 +597,7 @@ const Photos = () => {
             <Pressable style={styles.videoUploadArea} onPress={pickVideo}>
               <Video size={40} color="#010135" />
               <Text style={styles.uploadTitle}>Tap to upload video</Text>
-              <Text style={styles.uploadSubtitle}>MP4, MOV up to 100MB</Text>
+              <Text style={styles.uploadSubtitle}>MP4 or MOV, up to 2 minutes</Text>
             </Pressable>
           ) : (
             <View style={{ gap: 12, marginTop: 15 }}>

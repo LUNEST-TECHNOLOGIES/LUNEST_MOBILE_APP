@@ -1137,13 +1137,28 @@ class ListingService {
           console.log("[ListingService] Streaming video to S3 via native FileSystem.uploadAsync...");
           if (onProgress) onProgress(35);
 
-          const uploadRes = await LegacyFileSystem.uploadAsync(uploadUrl, videoUri, {
+          // FOREGROUND session: iOS background sessions are throttled by the
+          // OS and noticeably slower while the app is open. The task also
+          // reports real byte progress instead of jumping 35% -> 100%.
+          const uploadOptions = {
             httpMethod: "PUT",
             headers: {
               "Content-Type": mimeType,
             },
             uploadType: LegacyFileSystem.FileSystemUploadType.BINARY_CONTENT,
-          });
+            sessionType: LegacyFileSystem.FileSystemSessionType?.FOREGROUND,
+          };
+          let uploadRes;
+          if (typeof LegacyFileSystem.createUploadTask === "function") {
+            const task = LegacyFileSystem.createUploadTask(uploadUrl, videoUri, uploadOptions, (p) => {
+              if (onProgress && p?.totalBytesExpectedToSend > 0) {
+                onProgress(Math.min(99, Math.round((p.totalBytesSent / p.totalBytesExpectedToSend) * 100)));
+              }
+            });
+            uploadRes = await task.uploadAsync();
+          } else {
+            uploadRes = await LegacyFileSystem.uploadAsync(uploadUrl, videoUri, uploadOptions);
+          }
 
           if (uploadRes && uploadRes.status >= 200 && uploadRes.status < 300) {
             if (onProgress) onProgress(100);

@@ -310,7 +310,12 @@ const Photos = () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["videos"],
         allowsEditing: Platform.OS !== "web",
-        quality: 1,
+        // iOS converts the clip to 720p H.264 as it is picked (works in Expo
+        // Go too): a 4K/HEVC phone video shrinks ~5–10x before upload, and
+        // H.264 plays everywhere, unlike HEVC on many Android phones and browsers.
+        videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+        preferredAssetRepresentationMode:
+          ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {

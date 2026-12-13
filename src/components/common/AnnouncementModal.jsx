@@ -124,7 +124,8 @@ export default function AnnouncementModal() {
   const openCta = useCallback(() => {
     const url = current?.ctaUrl;
     close();
-    if (!url) return;
+    // "/" is Home, where the card already shows: closing it is enough
+    if (!url || url === "/") return;
     setTimeout(() => {
       if (url.startsWith("/")) router.push(url);
       else if (/^https:\/\//i.test(url)) Linking.openURL(url).catch(() => {});

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import configService from "../../services/configService";
 import listingService from "../../services/listingService";
-import { isVideoMedia, orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
+import { isVideoMedia, orderListingMedia, toCardThumbUrl, toMediaUrl } from "../../utils/listingMedia";
 import PropertyCard from "../PropertyCard";
 import { Image as ExpoImage } from "expo-image";
 import { HorizontalPropertySkeleton } from "../skeletons";
@@ -56,7 +56,7 @@ const TopPicksSection = ({
     cachedTopPicks = listings;
     // Warm the memory+disk cache for every card photo so scrolling the carousel
     // and coming back to Home never waits on the network again.
-    const uris = listings.map((l) => l.image?.uri).filter(Boolean);
+    const uris = listings.map((l) => toCardThumbUrl(l.image?.uri) || l.image?.uri).filter(Boolean);
     if (uris.length) ExpoImage.prefetch(uris, "memory-disk").catch(() => {});
   }, [listings]);
 

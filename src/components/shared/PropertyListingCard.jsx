@@ -12,6 +12,24 @@ import {
 import ShieldTickIcon from "../../assets/icons/shield-tick.svg";
 import configService from "../../services/configService";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
+import { toCardThumbUrl } from "../../utils/listingMedia";
+
+// Card slide: loads the small card copy first and falls back to the original photo.
+const CardSlideImage = ({ source, ...rest }) => {
+  const original = typeof source === "number" ? null : source?.uri;
+  const thumb = toCardThumbUrl(original);
+  const [failedThumb, setFailedThumb] = useState(null);
+  const useOriginal = !thumb || failedThumb === thumb;
+  const finalSource = typeof source === "number" || useOriginal ? source : { uri: thumb };
+  return (
+    <Image
+      {...rest}
+      source={finalSource}
+      recyclingKey={typeof finalSource === "number" ? String(finalSource) : finalSource?.uri}
+      onError={() => setFailedThumb(thumb)}
+    />
+  );
+};
 import PropertyRating from "../ui/PropertyRating";
 
 
@@ -249,7 +267,7 @@ const PropertyListingCard = ({
                   { width: containerWidth, height: adaptiveImageHeight },
                 ]}
               >
-                <Image
+                <CardSlideImage
                   source={imageSource}
                   style={[
                     StyleSheet.absoluteFill,
@@ -259,7 +277,6 @@ const PropertyListingCard = ({
                   transition={300}
                   priority={index === 0 ? "high" : "normal"}
                   cachePolicy="memory-disk"
-                  recyclingKey={typeof imageSource === 'number' ? String(imageSource) : imageSource?.uri}
                   placeholder="|rF?hV%2WCj[ayj[a|j[ayjtOG9F%2JCj[ayj[ayjtjtF%2JCj[ayj[ayjtjtF%2JCj[ayj[ayjtjtF%2JCj[ayj[ayjt"
                   placeholderContentFit="cover"
                 />

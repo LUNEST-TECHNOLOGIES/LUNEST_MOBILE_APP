@@ -129,3 +129,14 @@ export const mergeTaskIntoList = (list, task, max) => {
   const unchanged = deduped.length === list.length && deduped.every((v, i) => v === list[i]);
   return unchanged ? list : deduped;
 };
+
+/**
+ * Small web-optimised copy of a listing photo for cards (~720px WebP, made by
+ * the server next to the original). Returns null when the photo has none, so
+ * callers keep the original as the fallback.
+ */
+export const toCardThumbUrl = (uri) => {
+  if (typeof uri !== "string") return null;
+  const m = uri.match(/^(https:\/\/[^/]+)\/listings\/images\/([^/?#]+)\.(jpe?g|png|webp|heic|heif)(\?.*)?$/i);
+  return m ? `${m[1]}/listings/thumbs/${m[2]}.webp` : null;
+};

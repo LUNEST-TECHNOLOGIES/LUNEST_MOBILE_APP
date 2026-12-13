@@ -10,6 +10,7 @@ import {
 import Image from "./shared/ListingImage";
 import configService from "../services/configService";
 import { resolveImageUrlSync } from "../utils/imageUtils";
+import { toCardThumbUrl } from "../utils/listingMedia";
 import { getAmenityIcon } from "../utils/amenityIcons";
 import PropertyRating from "./ui/PropertyRating";
 
@@ -78,7 +79,10 @@ const PropertyCard = ({
   useEffect(() => setImageIndex(0), [imageKey]);
 
   // Get image source - handles string URLs, require(), and null
-  const imageCandidates = [image, ...imageFallbacks].filter(Boolean);
+  // Small card copy first; the original photo stays as the fallback.
+  const firstUri = typeof image === "string" ? image : image?.uri;
+  const thumb = toCardThumbUrl(firstUri);
+  const imageCandidates = [thumb ? { uri: thumb } : null, image, ...imageFallbacks].filter(Boolean);
   const getImageSource = (candidate) => {
     if (!candidate) return null;
     if (typeof candidate === "number") return candidate;

@@ -74,7 +74,7 @@ export default function AnnouncementModal() {
     checking.current = true;
     lastCheck.current = Date.now();
     try {
-      const res = await apiClient.get("/announcements/active", {
+      const res = await apiClient.get("/v1/announcements/active", {
         params: { platform: platformName, audience: mode === "HOST" ? "HOST" : "GUEST" },
         silent: true,
       });

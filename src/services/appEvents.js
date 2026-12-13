@@ -37,7 +37,7 @@ export async function flush() {
   const batch = queue.slice(0, 50);
   try {
     const apiClient = require("./apiClient").default; // loaded on first send (keeps imports light)
-    await apiClient.post("/logs", { events: batch, deviceInfo: getClientInfo() }, { silent: true });
+    await apiClient.post("/v1/logs", { events: batch, deviceInfo: getClientInfo() }, { silent: true });
     queue = queue.slice(batch.length);
   } catch {
     // Offline or server busy: keep the events (bounded) and try later

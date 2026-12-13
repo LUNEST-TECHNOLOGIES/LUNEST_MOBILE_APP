@@ -22,7 +22,7 @@ class BookingService {
    */
   async getBookingQuote(quoteParams) {
     try {
-      const response = await apiClient.post("/bookings/quote", quoteParams);
+      const response = await apiClient.post("/v1/bookings/quote", quoteParams);
       if (response.data?.status || response.data?.success) {
         return {
           success: true,
@@ -1179,13 +1179,14 @@ class BookingService {
    */
   async getExtensionQuote(bookingId, duration, unitType = "DAILY") {
     try {
-      const response = await apiClient.post(`/bookings/${bookingId}/extension/quote`, {
+      const response = await apiClient.post(`/v1/bookings/${bookingId}/extension/quote`, {
         duration,
         unitType
       });
-      const data = response.data?.data || response.data?.body || response.data;
+      // Server spreads the quote at the top level ({ success, message, pricingBreakdown, ... })
+      const data = response?.data?.data || response?.data?.body || response?.body || response;
       return {
-        success: true,
+        success: !!(data && data.pricingBreakdown),
         data
       };
     } catch (error) {

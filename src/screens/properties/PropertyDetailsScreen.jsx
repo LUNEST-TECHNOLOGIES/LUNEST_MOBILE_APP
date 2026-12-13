@@ -2086,16 +2086,15 @@ const PropertyDetailsScreen = () => {
                 <View style={styles.priceAmountGroup}>
                   {propertyData.discountOffer && <Text style={styles.originalPrice}>{propertyData.originalPrice}</Text>}
                   <Text style={styles.price}>{propertyData.price}</Text>
+                  <Text style={styles.priceType}>{propertyData.priceType}</Text>
                 </View>
-                <Text style={styles.priceType}>{propertyData.priceType}</Text>
+                <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
               </View>
               {propertyData.discountOffer && (
                 <View style={styles.promoDetailBadge}>
                   <Text style={styles.promoDetailBadgeText}>{propertyData.discountOffer.percentage}% OFF · Promo ends {propertyData.discountEndDate}</Text>
                 </View>
               )}
-              <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
-
               {/* Caution fee and service charge removed as per user request (visible in full details) */}
             </View>
 
@@ -3062,11 +3061,17 @@ const styles = StyleSheet.create({
   priceType: {
     fontSize: 14,
     color: "#666",
+    marginLeft: 2,
   },
   rentalType: {
     fontSize: 10,
     fontWeight: "600",
     color: "#010135",
+    backgroundColor: "#EEF2FF",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    flexShrink: 0,
   },
   additionalFeesContainer: {
     marginTop: 8,

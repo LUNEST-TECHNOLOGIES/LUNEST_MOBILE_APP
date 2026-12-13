@@ -69,6 +69,18 @@ const AMENITIES_CATEGORIES = [
       { id: 'microwave', label: 'Microwave', icon: 'Microwave' },
       { id: 'coffee_maker', label: 'Coffee Maker', icon: 'Coffee' },
       { id: 'dishwasher', label: 'Dishwasher', icon: 'UtensilsCrossed' },
+      { id: 'dining_area', label: 'Dining Area', icon: 'Utensils' },
+      { id: 'living_room', label: 'Living Room / Lounge', icon: 'Sofa' },
+      { id: 'wardrobe', label: 'Built-in Wardrobe', icon: 'Shirt' },
+      { id: 'ensuite', label: 'En-suite Bathrooms', icon: 'Bath' },
+      { id: 'guest_toilet', label: 'Guest Toilet', icon: 'Toilet' },
+      { id: 'bathtub', label: 'Bathtub', icon: 'Bath' },
+      { id: 'blackout_curtains', label: 'Blackout Curtains', icon: 'Blinds' },
+      { id: 'iron', label: 'Iron & Ironing Board', icon: 'Shirt' },
+      { id: 'cooker', label: 'Gas Cooker / Oven', icon: 'CookingPot' },
+      { id: 'water_dispenser', label: 'Water Dispenser', icon: 'GlassWater' },
+      { id: 'boys_quarters', label: "Boys' Quarters", icon: 'House' },
+      { id: 'store_room', label: 'Store Room / Pantry', icon: 'Package' },
     ],
   },
   {
@@ -82,6 +94,8 @@ const AMENITIES_CATEGORIES = [
       { id: 'intercom', label: 'Intercom System', icon: 'PhoneForwarded' },
       { id: 'fire_extinguisher', label: 'Fire Extinguisher', icon: 'ShieldAlert' },
       { id: 'smoke_alarm', label: 'Smoke Alarm', icon: 'ShieldAlert' },
+      { id: 'perimeter_fence', label: 'Perimeter Fence', icon: 'Fence' },
+      { id: 'first_aid', label: 'First Aid Kit', icon: 'FireExtinguisher' },
     ],
   },
   {
@@ -95,6 +109,9 @@ const AMENITIES_CATEGORIES = [
       { id: 'water_heater', label: 'Water Heater', icon: 'Bath' },
       { id: 'ev_charger', label: 'EV Charging', icon: 'Zap' },
       { id: 'gas_supply', label: 'Gas Supply', icon: 'Flame' },
+      { id: 'prepaid_meter', label: 'Prepaid Meter', icon: 'Gauge' },
+      { id: 'water_treatment', label: 'Water Treatment', icon: 'Droplets' },
+      { id: 'waste_disposal', label: 'Waste Disposal', icon: 'Trash2' },
     ],
   },
   {
@@ -109,6 +126,10 @@ const AMENITIES_CATEGORIES = [
       { id: 'printer', label: 'Printer/Scanner', icon: 'Printer' },
       { id: 'playstation_4', label: 'PlayStation 4', icon: 'Gamepad2' },
       { id: 'playstation_5', label: 'PlayStation 5', icon: 'Gamepad2' },
+      { id: 'streaming', label: 'Netflix / Streaming', icon: 'MonitorPlay' },
+      { id: 'sound_system', label: 'Sound System', icon: 'Speaker' },
+      { id: 'projector', label: 'Projector', icon: 'Projector' },
+      { id: 'board_games', label: 'Board Games', icon: 'Dices' },
     ],
   },
   {
@@ -122,6 +143,11 @@ const AMENITIES_CATEGORIES = [
       { id: 'parking', label: 'Parking Space', icon: 'Car' },
       { id: 'bbq', label: 'BBQ Grill', icon: 'Drumstick' },
       { id: 'sauna', label: 'Sauna/Steam Room', icon: 'Bath' },
+      { id: 'jacuzzi', label: 'Jacuzzi / Hot Tub', icon: 'Bath' },
+      { id: 'kids_play_area', label: 'Kids Play Area', icon: 'Baby' },
+      { id: 'outdoor_seating', label: 'Outdoor Seating', icon: 'Trees' },
+      { id: 'housekeeping', label: 'Housekeeping / Cleaning', icon: 'SprayCan' },
+      { id: 'concierge', label: 'Concierge', icon: 'ConciergeBell' },
     ],
   },
   {
@@ -145,13 +171,15 @@ const AMENITIES_CATEGORIES = [
       { id: 'school', label: 'Near Schools', icon: 'School' },
       { id: 'transport', label: 'Public Transport Access', icon: 'Car' },
       { id: 'restaurant', label: 'Near Restaurants', icon: 'UtensilsCrossed' },
+      { id: 'pharmacy', label: 'Near Pharmacy', icon: 'Hospital' },
+      { id: 'tarred_road', label: 'Tarred Road Access', icon: 'Route' },
     ],
   },
 ];
 
 // Amenity Tag Component - small pill style
 const AmenityTag = ({ amenity, selected, onToggle }) => {
-  const Icon = getAmenityIcon(amenity.icon);
+  const Icon = getAmenityIcon(amenity.label || amenity.id);
   
   return (
     <Pressable

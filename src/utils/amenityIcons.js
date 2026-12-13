@@ -1,184 +1,119 @@
 /**
- * Utility for mapping amenity names/slugs to Lucide Icons.
- * Maintains consistency across PropertyCards, DetailScreens, and Search.
+ * Amenity -> Lucide icon. Works with amenity ids ("walk_in_closet"), labels
+ * ("Walk-In Closet") and older icon names ("Armchair"), so the create screen,
+ * cards and detail screens always show the same icon.
  */
-import React from 'react';
-import { 
-  Wifi, 
-  Snowflake, 
-  UtensilsCrossed, 
-  WashingMachine, 
-  Tv, 
-  Waves, 
-  Dumbbell, 
-  ShieldCheck, 
-  Camera, 
-  Car, 
-  Monitor, 
-  Armchair, 
-  Zap, 
-  BatteryCharging, 
-  Sun, 
-  Droplets, 
-  Bath, 
-  Flame, 
-  Lock, 
-  PhoneForwarded, 
-  ShieldAlert, 
-  Laptop, 
-  PawPrint, 
-  CigaretteOff, 
-  Calendar, 
-  Clock, 
-  Truck, 
-  Ruler, 
-  Users, 
-  UserCheck,
-  Coffee,
-  Refrigerator,
-  Microwave,
-  Fan,
-  Warehouse,
-  School,
-  Building2,
-  Table,
-  TreePine,
-  ArrowUpCircle,
-  Drumstick,
-  VolumeX,
-  Printer,
-  ShoppingBag,
-  LayoutGrid,
-  Gamepad2,
-  Bed
-} from 'lucide-react-native';
+import {
+  AlarmSmoke, ArrowUpDown, Baby, Bath, BatteryCharging, BedDouble, BellRing, Blinds, Bus, Cable,
+  Camera, Car, Cctv, ChefHat, Coffee, ConciergeBell, Container, CookingPot, Dices, DoorOpen,
+  Droplets, Drumstick, Dumbbell, Fence, FireExtinguisher, Flame, Gamepad2, Gauge, GlassWater,
+  Heater, Hospital, House, KeyRound, LampFloor, Laptop, LayoutGrid, Microwave, MonitorPlay,
+  Package, ParkingSquare, PawPrint, PlugZap, Printer, Projector, Refrigerator, Route, Ruler, Router,
+  SatelliteDish, School, Shirt, ShieldCheck, ShoppingBag, ShowerHead, Snowflake, Sofa, Speaker,
+  SprayCan, Sun, Sunrise, ThermometerSun, Toilet, Trash2, TreePine, Trees, Truck, Tv,
+  UserCheck, Users, Utensils, UtensilsCrossed, VolumeX, WashingMachine, Waves, Wifi, Zap,
+} from "lucide-react-native";
 
-const AMENITY_ICONS = {
-  // Comfort & Living Essentials
-  walk_in_closet: Armchair,
-  balcony: Warehouse,
-  ac: Snowflake,
-  "air conditioning": Snowflake,
-  heating: Fan,
-  washer: WashingMachine,
-  "washing machine": WashingMachine,
-  laundry: WashingMachine,
-  kitchen: UtensilsCrossed,
-  furnished: Armchair,
-  "fully furnished": Armchair,
-  refrigerator: Refrigerator,
-  fridge: Refrigerator,
-  microwave: Microwave,
-  oven: Table,
-  dishwasher: UtensilsCrossed,
-  "coffee maker": Coffee,
-  dining_area: Table,
-  bedroom: Bed,
-  bathroom: Bath,
+// First match wins, so specific words come before general ones.
+const RULES = [
+  [/playstation|ps[45]|gaming|console|xbox|gamepad/, Gamepad2],
+  [/board game|dices?\b/, Dices],
+  [/projector/, Projector],
+  [/sound ?system|speaker|home theat/, Speaker],
+  [/netflix|streaming|monitorplay/, MonitorPlay],
+  [/smart ?tv|\btv\b|television/, Tv],
+  [/cable|satellite|dstv|gotv/, SatelliteDish],
+  [/fib(er|re)|router|broadband/, Router],
+  [/wi-?fi|internet/, Wifi],
+  [/workspace|work desk|laptop|study/, Laptop],
+  [/printer|scanner/, Printer],
+  [/soundproof/, VolumeX],
 
-  // Security & Access
-  security_24_7: ShieldCheck,
-  security: ShieldCheck,
-  cctv: Camera,
-  "cctv surveillance": Camera,
-  gated: ShieldCheck,
-  electronic_lock: Lock,
-  "electronic door lock": Lock,
-  intercom: PhoneForwarded,
-  fire_extinguisher: ShieldAlert,
-  "first aid": ShieldAlert,
-  smoke_alarm: ShieldAlert,
+  [/walk.?in|closet|wardrobe/, Shirt],
+  [/iron(ing)?\b/, Shirt],
+  [/balcony|terrace|patio/, DoorOpen],
+  [/air ?con|\bac\b|snowflake/, Snowflake],
+  [/heating|heater(?! water)/, Heater],
+  [/water heater|hot water|shower/, ShowerHead],
+  [/wash|laundry|dryer/, WashingMachine],
+  [/dining/, Utensils],
+  [/full kitchen|kitchen|cooking|cooker|stove|chefhat/, CookingPot],
+  [/chef|cook service/, ChefHat],
+  [/living room|lounge|sofa|furnished|armchair/, Sofa],
+  [/fridge|refrigerator|freezer/, Refrigerator],
+  [/microwave|oven/, Microwave],
+  [/coffee|kettle/, Coffee],
+  [/dishwasher|cutlery/, UtensilsCrossed],
+  [/blackout|blind|curtain/, Blinds],
+  [/lamp|lighting|pop ceiling/, LampFloor],
+  [/bathtub|jacuzzi|hot tub|sauna|steam|ensuite|bathroom|bath\b/, Bath],
+  [/toilet|guest wc|\bwc\b/, Toilet],
+  [/bedroom|\bbed\b|king|queen/, BedDouble],
+  [/boys? ?quarters|\bbq\b|servant|staff quarters|house\b/, House],
+  [/store ?room|pantry|storage room/, Package],
+  [/cleaning|housekeeping/, SprayCan],
+  [/concierge|reception/, ConciergeBell],
 
-  // Power & Utilities
-  inverter: BatteryCharging,
-  generator: Zap,
-  solar: Sun,
-  "solar power": Sun,
-  borehole: Droplets,
-  "borehole water": Droplets,
-  water_heater: Bath,
-  gas_supply: Flame,
-  electricity: Zap,
-  "power supply": Zap,
+  [/cctv|surveillance/, Cctv],
+  [/camera/, Camera],
+  [/gated|fence|perimeter/, Fence],
+  [/24.?7|security|guard|shield/, ShieldCheck],
+  [/electronic|smart lock|keyless|door lock|\block\b/, KeyRound],
+  [/intercom|doorbell/, BellRing],
+  [/fire extinguisher|first aid/, FireExtinguisher],
+  [/smoke/, AlarmSmoke],
 
-  // Tech & Connectivity
-  wifi: Wifi,
-  internet: Wifi,
-  smart_tv: Tv,
-  tv: Tv,
-  cable: Tv,
-  workspace: Laptop,
-  laptop: Laptop,
-  "dedicated workspace": Laptop,
-  fiber_optics: Wifi,
-  smart_home: Building2,
-  printer: Printer,
-  "soundproof room": VolumeX,
-  playstation: Gamepad2,
-  "playstation 4": Gamepad2,
-  "playstation 5": Gamepad2,
-  ps4: Gamepad2,
-  ps5: Gamepad2,
-  "gaming console": Gamepad2,
-  gamepad2: Gamepad2,
+  [/ev charg|charging/, PlugZap],
+  [/inverter|battery/, BatteryCharging],
+  [/generator|electricity|power supply|\bzap\b/, Zap],
+  [/prepaid|meter/, Gauge],
+  [/solar/, Sun],
+  [/borehole|water treatment|treated water|water supply|droplets/, Droplets],
+  [/drinking water|dispenser/, GlassWater],
+  [/gas/, Flame],
+  [/waste|refuse|trash/, Trash2],
 
-  // Lifestyle & Luxury
-  pool: Waves,
-  swimming: Waves,
-  gym: Dumbbell,
-  fitness: Dumbbell,
-  garden: TreePine,
-  lawn: TreePine,
-  rooftop: ArrowUpCircle,
-  parking: Car,
-  garage: Car,
-  bbq: Drumstick,
-  sauna: Bath,
-  playground: Users,
+  [/swimming|pool|waves/, Waves],
+  [/gym|fitness|dumbbell/, Dumbbell],
+  [/kids|children|playground|play area/, Baby],
+  [/garden|lawn|green area/, TreePine],
+  [/outdoor seating|park\b|trees/, Trees],
+  [/rooftop|view/, Sunrise],
+  [/parking|garage|carport/, ParkingSquare],
+  [/bbq|grill|barbecue|drumstick/, Drumstick],
+  [/pet/, PawPrint],
+  [/tarred|road access|good road/, Route],
 
-  // Commercial / Special
-  loading_bay: Truck,
-  high_ceilings: Ruler,
-  meeting_rooms: Users,
-  receptionist: UserCheck,
-  elevator: ArrowUpCircle,
-  shop: ShoppingBag,
-  office: Building2,
-  warehouse: Warehouse,
-  school: School,
-  guests: Users,
-  guest: Users,
-};
+  [/loading bay|truck|delivery/, Truck],
+  [/high ceiling|ruler/, Ruler],
+  [/meeting|conference|users/, Users],
+  [/elevator|lift/, ArrowUpDown],
+  [/cold storage|container/, Container],
+  [/usercheck/, UserCheck],
+  [/sauna|thermometer/, ThermometerSun],
 
-/**
- * Normalizes a string to a format that matches AMENITY_ICONS keys.
- */
-const normalizeName = (name) => {
-  if (!name) return "";
-  return String(name)
+  [/supermarket|shopping|mall|market/, ShoppingBag],
+  [/hospital|clinic|pharmacy/, Hospital],
+  [/school|university/, School],
+  [/transport|bus|train|brt/, Bus],
+  [/restaurant|eatery/, Utensils],
+  [/car\b|vehicle/, Car],
+  [/cable/, Cable],
+];
+
+const normalize = (name) =>
+  String(typeof name === "object" && name ? name.label || name.name || name.id || "" : name || "")
     .toLowerCase()
     .replace(/^custom_/, "")
-    .replace(/_/g, " ")
+    .replace(/[_-]+/g, " ")
     .trim();
-};
 
-/**
- * Returns a Lucide Icon component for a given amenity string.
- * @param {string} name - The amenity name from the backend.
- * @returns {React.ComponentType} - The Lucide icon component (defaults to LayoutGrid).
- */
+/** Lucide icon component for an amenity id, label or legacy icon name (LayoutGrid if unknown). */
 export const getAmenityIcon = (name) => {
-  const cleanName = normalizeName(name);
-  
-  // Check for direct match
-  if (AMENITY_ICONS[cleanName]) return AMENITY_ICONS[cleanName];
-  
-  // Check for partial matches
-  const foundKey = Object.keys(AMENITY_ICONS).find(key => cleanName.includes(key));
-  if (foundKey) return AMENITY_ICONS[foundKey];
-  
-  // Default fallback icon
+  const clean = normalize(name);
+  if (!clean) return LayoutGrid;
+  for (const [pattern, Icon] of RULES) if (pattern.test(clean)) return Icon;
   return LayoutGrid;
 };
 
-export default AMENITY_ICONS;
+export default getAmenityIcon;

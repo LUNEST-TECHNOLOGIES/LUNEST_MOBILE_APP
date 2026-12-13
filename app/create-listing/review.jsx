@@ -41,6 +41,7 @@ import mediaUploadService from "../../src/services/mediaUploadService";
 import { Image as ExpoImage } from "expo-image";
 import toastService from "../../src/services/toastService";
 import { formatAmenitiesList, formatAmenityLabel } from "../../src/utils/amenityUtils";
+import { getActiveDiscount } from "../../src/utils/discountOffer";
 import { formatAdditionalRules, formatHouseRules, normalizeAdditionalRulesText } from "../../src/utils/houseRules";
 import { isUploadedMedia, replaceLocalWithUploaded } from "../../src/utils/listingMedia";
 // Use distinct name to avoid collision with local StarIcon component
@@ -856,9 +857,22 @@ const Review = () => {
   };
 
   const formatPrice = (price) => {
-    if (!price) return "₦0";
-    return `₦${price}`;
+    const amount = Number(price) || 0;
+    return `₦${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
+
+  const parseListingAmount = (value) => Number(String(value ?? "0").replace(/,/g, "")) || 0;
+  const originalRent = parseListingAmount(mergedData.price);
+  const activeOffer = getActiveDiscount(mergedData.discountOffer);
+  const discountedRent = activeOffer
+    ? Math.round((originalRent * (1 - activeOffer.percentage / 100) + Number.EPSILON) * 100) / 100
+    : originalRent;
+  const listingServiceCharge = parseListingAmount(mergedData.serviceCharge || mergedData.cleaningFee);
+  const listingDeposit = parseListingAmount(mergedData.securityDeposit ?? mergedData.cautionFee);
+  const taxableListingSubtotal = discountedRent + listingServiceCharge;
+  const hostAppCharge = Math.round((taxableListingSubtotal * 0.03 + Number.EPSILON) * 100) / 100;
+  const hostAppVat = Math.round((hostAppCharge * 0.075 + Number.EPSILON) * 100) / 100;
+  const estimatedHostNet = Math.max(0, Math.round((taxableListingSubtotal - hostAppCharge - hostAppVat + Number.EPSILON) * 100) / 100);
 
   // Show loading indicator if draft is selected but not yet loaded
   const isActuallyLoading = draftId && (!draftData || Object.keys(mergedData).length === 0);
@@ -1133,64 +1147,19 @@ const Review = () => {
           {/* Breakdown for Rentals */}
           {mergedData.intent?.toLowerCase() !== "sale" && mergedData.price && (
             <View
-              style={{
-                borderTopWidth: 1,
-                borderTopColor: "#EEE",
-                marginTop: 8,
-                paddingTop: 8,
-              }}
+              style={styles.pricingBreakdown}
             >
-              <SummaryRow
-                label="App Charge (3%)"
-                value={`-₦${(() => {
-                  const pNum =
-                    parseFloat(
-                      String(mergedData.price || "0").replace(/,/g, ""),
-                    ) || 0;
-                  const sDep =
-                    parseFloat(
-                      String(mergedData.securityDeposit || "0").replace(
-                        /,/g,
-                        "",
-                      ),
-                    ) || 0;
-                  const sCh =
-                    parseFloat(
-                      String(mergedData.serviceCharge || "0").replace(/,/g, ""),
-                    ) || 0;
-                  const total = pNum + sDep + sCh;
-                  return Math.round(total * 0.03).toLocaleString("en-NG");
-                })()}`}
-              />
-              <SummaryRow
-                label="VAT (7.5% of App Charge)"
-                value={`-₦${(() => {
-                  const pNum =
-                    parseFloat(
-                      String(mergedData.price || "0").replace(/,/g, ""),
-                    ) || 0;
-                  const sDep =
-                    parseFloat(
-                      String(mergedData.securityDeposit || "0").replace(
-                        /,/g,
-                        "",
-                      ),
-                    ) || 0;
-                  const sCh =
-                    parseFloat(
-                      String(mergedData.serviceCharge || "0").replace(/,/g, ""),
-                    ) || 0;
-                  const total = pNum + sDep + sCh;
-                  const charge = total * 0.03;
-                  return Math.round(charge * 0.075).toLocaleString("en-NG");
-                })()}`}
-              />
+              <Text style={styles.breakdownTitle}>Estimated breakdown for one {mergedData.pricingPeriod || "night"}</Text>
+              {activeOffer && <SummaryRow label="Original rent" value={formatPrice(originalRent)} />}
+              {activeOffer && <SummaryRow label={`Promo discount (${activeOffer.percentage}%)`} value={`−${formatPrice(originalRent - discountedRent)}`} />}
+              <SummaryRow label="Discounted rent" value={formatPrice(discountedRent)} />
+              {listingServiceCharge > 0 && <SummaryRow label="Service / cleaning charge" value={formatPrice(listingServiceCharge)} />}
+              <SummaryRow label="Rent + service subtotal" value={formatPrice(taxableListingSubtotal)} />
+              {listingDeposit > 0 && <SummaryRow label="Caution fee (held separately)" value={formatPrice(listingDeposit)} />}
+              <SummaryRow label="Host app charge (3%)" value={`−${formatPrice(hostAppCharge)}`} />
+              <SummaryRow label="VAT (7.5% of app charge)" value={`−${formatPrice(hostAppVat)}`} />
               <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  marginTop: 4,
-                }}
+                style={styles.netEarningsRow}
               >
                 <Text
                   style={[
@@ -1206,35 +1175,10 @@ const Review = () => {
                     { fontWeight: "700", color: "#22C55E" },
                   ]}
                 >
-                  ₦
-                  {(() => {
-                    const pNum =
-                      parseFloat(
-                        String(mergedData.price || "0").replace(/,/g, ""),
-                      ) || 0;
-                    const sDep =
-                      parseFloat(
-                        String(mergedData.securityDeposit || "0").replace(
-                          /,/g,
-                          "",
-                        ),
-                      ) || 0;
-                    const sCh =
-                      parseFloat(
-                        String(mergedData.serviceCharge || "0").replace(
-                          /,/g,
-                          "",
-                        ),
-                      ) || 0;
-                    const total = pNum + sDep + sCh;
-                    const charge = total * 0.03;
-                    const vat = charge * 0.075;
-                    return Math.round(total - charge - vat).toLocaleString(
-                      "en-NG",
-                    );
-                  })()}
+                  {formatPrice(estimatedHostNet)}
                 </Text>
               </View>
+              <Text style={styles.estimateNote}>Caution fee is refundable and excluded from host earnings and app fees.</Text>
 
               {/* LUNEST Host App Fee Notice */}
               <View style={styles.feeNoticeBox}>
@@ -1639,26 +1583,54 @@ const styles = StyleSheet.create({
   amenitiesContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
+    gap: 6,
+    marginTop: 6,
   },
   amenityItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
     backgroundColor: "#F0F7FF",
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: "#E0E8F0",
-    marginBottom: 4,
+    marginBottom: 2,
   },
   amenityText: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "500",
 
     color: "#292929",
+  },
+  pricingBreakdown: {
+    borderTopWidth: 1,
+    borderTopColor: "#EEE",
+    marginTop: 12,
+    paddingTop: 12,
+  },
+  breakdownTitle: {
+    fontSize: 13,
+    color: "#475569",
+    fontWeight: "700",
+    marginBottom: 6,
+  },
+  netEarningsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  estimateNote: {
+    marginTop: 4,
+    color: "#64748B",
+    fontSize: 11,
+    lineHeight: 16,
   },
   descriptionContainer: {
     marginTop: 12,

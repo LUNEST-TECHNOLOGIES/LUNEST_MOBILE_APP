@@ -2050,37 +2050,34 @@ const PropertyDetailsScreen = () => {
             </Pressable>
 
             {/* Availability */}
-            <View style={styles.availabilityAndPeriodRow}>
-              <View
+            <View
+              style={[
+                styles.availabilityRow,
+                propertyData.isUnavailable && styles.bookedAvailabilityRow,
+              ]}
+            >
+              <Clock
+                size={16}
+                color={propertyData.isUnavailable ? "#FF3B30" : "#010135"}
+                strokeWidth={2}
+              />
+              <Text
                 style={[
-                  styles.availabilityRow,
-                  propertyData.isUnavailable && styles.bookedAvailabilityRow,
+                  styles.availabilityText,
+                  propertyData.isUnavailable && styles.bookedAvailabilityText,
                 ]}
               >
-                <Clock
-                  size={16}
-                  color={propertyData.isUnavailable ? "#FF3B30" : "#010135"}
-                  strokeWidth={2}
-                />
-                <Text
-                  style={[
-                    styles.availabilityText,
-                    propertyData.isUnavailable && styles.bookedAvailabilityText,
-                  ]}
-                >
-                  {propertyData.status === "BOOKED" &&
-                    propertyData.bookedUntil
-                    ? `Currently booked till ${new Date(propertyData.bookedUntil).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
-                    : propertyData.status === "BOOKED"
-                      ? "Currently Booked"
-                      : propertyData.isPaused
-                        ? "Currently Unavailable"
-                        : propertyData.available
-                          ? "Available"
-                          : "Unavailable"}
-                </Text>
-              </View>
-              <Text style={styles.priceType}>{propertyData.priceType}</Text>
+                {propertyData.status === "BOOKED" &&
+                  propertyData.bookedUntil
+                  ? `Currently booked till ${new Date(propertyData.bookedUntil).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`
+                  : propertyData.status === "BOOKED"
+                    ? "Currently Booked"
+                    : propertyData.isPaused
+                      ? "Currently Unavailable"
+                      : propertyData.available
+                        ? "Available"
+                        : "Unavailable"}
+              </Text>
             </View>
 
             {/* Price Section */}
@@ -2089,6 +2086,7 @@ const PropertyDetailsScreen = () => {
                 <View style={styles.priceAmountGroup}>
                   {propertyData.discountOffer && <Text style={styles.originalPrice}>{propertyData.originalPrice}</Text>}
                   <Text style={styles.price}>{propertyData.price}</Text>
+                  <Text style={styles.priceType}>/ {propertyData.priceType}</Text>
                 </View>
                 <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
               </View>
@@ -3010,13 +3008,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "#010135",
     lineHeight: 20,
-  },
-  availabilityAndPeriodRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    marginBottom: 10,
   },
   availabilityRow: {
     flexDirection: "row",

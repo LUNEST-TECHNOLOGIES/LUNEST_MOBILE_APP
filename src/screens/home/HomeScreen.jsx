@@ -51,6 +51,8 @@ const HomeScreen = () => {
   const [activeCategory, setActiveCategory] = useState("all"); // Default to 'all' to show all listings
   const [showNotificationAlert, setShowNotificationAlert] = useState(false);
   const [showProfileSetupBanner, setShowProfileSetupBanner] = useState(false);
+  // Encourage identity verification before people try to book (booking requires KYC).
+  const [needsKyc, setNeedsKyc] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [activeFilters, setActiveFilters] = useState({});
   const [userId, setUserId] = useState(null);
@@ -573,8 +575,13 @@ const HomeScreen = () => {
         !!profileData?.nin && profileData.nin.trim().length > 0;
 
       const isProfileComplete = isPhoneVerified && isNinVerified;
+      const authData = (await authService.getUserData().catch(() => null)) || {};
+      const isKycVerified =
+        authData?.verified === true || ["VERIFIED", "APPROVED"].includes(authData?.kycStatus) ||
+        profileData?.verified === true || ["VERIFIED", "APPROVED"].includes(profileData?.kycStatus);
+      setNeedsKyc(!isKycVerified);
 
-      if (!isProfileComplete) {
+      if (!isProfileComplete || !isKycVerified) {
         setShowProfileSetupBanner(true);
       } else {
         setShowProfileSetupBanner(false);
@@ -589,8 +596,8 @@ const HomeScreen = () => {
   };
 
   const handleProfileSetupPress = () => {
-    // Navigate to profile edit screen
-    router.push("/personal-info-edit");
+    // Unverified: go straight to identity verification (needed to book); otherwise finish the profile.
+    router.push(needsKyc ? "/kyc-verification" : "/personal-info-edit");
   };
 
   const handleProfileSetupComplete = async () => {
@@ -1000,6 +1007,9 @@ const HomeScreen = () => {
       <ProfileSetupBanner
         visible={showProfileSetupBanner}
         onPress={handleProfileSetupPress}
+        {...(needsKyc
+          ? { title: "Verify your identity to book", subtitle: "One quick check, then book any stay instantly.", icon: "shield-checkmark-outline" }
+          : {})}
       />
 
       {/* Top Picks Near You Section - ONLY show when category is 'all' */}

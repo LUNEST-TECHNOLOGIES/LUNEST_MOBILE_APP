@@ -182,11 +182,16 @@ const PropertyDetailsScreen = () => {
   const [currentUserId, setCurrentUserId] = useState(null);
   const [showBookingDisabledModal, setShowBookingDisabledModal] = useState(false);
 
+  // null = unknown/signed out (no hint), false = signed in but identity not verified yet.
+  const [kycVerified, setKycVerified] = useState(null);
   useEffect(() => {
     (async () => {
       try {
-        const u = await getUserData();
-        if (u) setCurrentUserId(u._id || u.id);
+        const u = (await getUserData()) || (await authService.getUserData());
+        if (u) {
+          setCurrentUserId(u._id || u.id);
+          setKycVerified(u.verified === true || ["VERIFIED", "APPROVED"].includes(u.kycStatus));
+        }
       } catch (_) {}
     })();
   }, []);
@@ -2272,12 +2277,26 @@ const PropertyDetailsScreen = () => {
           </View>
 
           {/* Spacer */}
-          <View style={styles.bottomSpacer} />
+          <View style={[styles.bottomSpacer, kycVerified === false && { height: 150 }]} />
         </ScrollView>
       )}
 
       {/* Fixed Book Button */}
       <View style={[styles.bookButtonContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+        {kycVerified === false && !propertyData.isBooked && !propertyData.isPaused && !propertyData.isUnavailable ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Verify your identity before booking"
+            onPress={() => router.push("/kyc-verification")}
+            style={styles.kycHint}
+          >
+            <Ionicons name="shield-checkmark" size={16} color="#010135" />
+            <Text style={styles.kycHintText}>
+              Verify your identity once to book.{" "}
+              <Text style={styles.kycHintLink}>Verify now</Text>
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           style={({ pressed }) => [
             styles.bookButton,
@@ -3371,6 +3390,22 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "#eee",
   },
+  kycHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#E0E9FF",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    maxWidth: 600,
+    width: "100%",
+    alignSelf: "center",
+  },
+  kycHintText: { fontSize: 13, color: "#010135" },
+  kycHintLink: { fontWeight: "700", textDecorationLine: "underline" },
   bookButton: {
     backgroundColor: "#010135",
     paddingVertical: 14,

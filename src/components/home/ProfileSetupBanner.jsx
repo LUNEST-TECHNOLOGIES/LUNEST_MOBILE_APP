@@ -15,6 +15,9 @@ const ProfileSetupBanner = ({
   onPress, 
   onDismiss,
   visible = true,
+  title = "Finish profile setup",
+  subtitle = "We'll help you get back in.",
+  icon = "person-outline",
 }) => {
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 375;
@@ -32,10 +35,9 @@ const ProfileSetupBanner = ({
 
   return (
     <Pressable
-      style={({ pressed }) => [
-        { height: containerHeight },
-        pressed && styles.pressed,
-      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${subtitle}`}
+      style={{ height: containerHeight }}
       onPress={onPress}
     >
       <View style={styles.bgContainer}>
@@ -56,13 +58,13 @@ const ProfileSetupBanner = ({
         {/* Content */}
         <View style={[styles.content, { paddingHorizontal: paddingH }]}> 
           <View style={styles.textContainer}>
-            <Text style={[styles.title, { fontSize: titleSize }]}>Finish profile setup</Text>
-            <Text style={[styles.subtitle, { fontSize: subtitleSize }]}>We&apos;ll help you get back in.</Text>
+            <Text style={[styles.title, { fontSize: titleSize }]}>{title}</Text>
+            <Text style={[styles.subtitle, { fontSize: subtitleSize }]}>{subtitle}</Text>
           </View>
 
           {/* Action Button */}
           <View style={[styles.iconButton, { width: iconButtonSize, height: iconButtonSize, borderRadius: iconButtonSize / 2 }]}> 
-            <Ionicons name="person-outline" size={iconSize} color="#000000" />
+            <Ionicons name={icon} size={iconSize} color="#000000" />
           </View>
         </View>
       </View>

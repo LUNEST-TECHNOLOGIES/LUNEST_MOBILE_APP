@@ -325,6 +325,7 @@ const HostDashboardScreen = () => {
           price: (listing.price || 0).toString(),
           location: propertyLocation,
           images: JSON.stringify(images),
+          discountOffer: listing.discountOffer ? JSON.stringify(listing.discountOffer) : "",
           priceLabel: "₦",
           period: listing.priceUnit || listing.pricingPeriod || "Night",
           isHost: "true",

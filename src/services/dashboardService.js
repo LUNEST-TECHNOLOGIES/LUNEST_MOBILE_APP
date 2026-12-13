@@ -216,6 +216,7 @@ class DashboardService {
             0,
           priceUnit: listing.pricingPeriod || listing.priceUnit || "Night",
           pricingPeriod: listing.pricingPeriod || "night",
+          discountOffer: listing.discountOffer || null,
           rating: listing.rating || 0,
           isVerified: listing.verified || false,
           isAvailable:

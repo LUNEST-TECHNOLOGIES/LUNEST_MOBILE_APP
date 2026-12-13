@@ -41,6 +41,7 @@ import { fetchHostData } from "../../services/hostService";
 import listingService from "../../services/listingService";
 import messageService from "../../services/messageService";
 import { formatCurrency } from "../../utils/currency";
+import { getActiveDiscount, formatOfferEndDate } from "../../utils/discountOffer";
 import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 import { orderListingMedia, toMediaUrl } from "../../utils/listingMedia";
@@ -101,6 +102,58 @@ const formatReviewDate = (dateString) => {
     hour12: true,
   });
   return `${datePart} at ${timePart}`;
+};
+
+const ONES_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const TEEN_WORDS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS_WORDS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const numberUnderThousandToWords = (number) => {
+  const parts = [];
+  if (number >= 100) {
+    parts.push(`${ONES_WORDS[Math.floor(number / 100)]} hundred`);
+    number %= 100;
+  }
+  if (number >= 10 && number < 20) parts.push(TEEN_WORDS[number - 10]);
+  else if (number >= 20) {
+    const tens = TENS_WORDS[Math.floor(number / 10)];
+    const ones = number % 10;
+    parts.push(ones ? `${tens}-${ONES_WORDS[ones]}` : tens);
+  } else if (number > 0) parts.push(ONES_WORDS[number]);
+  return parts.join(" ");
+};
+
+const amountInNairaWords = (amount) => {
+  const rounded = Math.round((Number(amount || 0) + Number.EPSILON) * 100) / 100;
+  const wholeNaira = Math.floor(Math.abs(rounded));
+  const kobo = Math.round((Math.abs(rounded) - wholeNaira) * 100);
+  if (!wholeNaira && !kobo) return "Zero Naira";
+
+  let remaining = wholeNaira;
+  const groups = [
+    [1_000_000_000_000, "trillion"],
+    [1_000_000_000, "billion"],
+    [1_000_000, "million"],
+    [1_000, "thousand"],
+    [1, ""],
+  ];
+  const words = [];
+  for (const [value, label] of groups) {
+    const group = Math.floor(remaining / value);
+    if (group > 0) {
+      words.push(`${numberUnderThousandToWords(group)}${label ? ` ${label}` : ""}`);
+      remaining %= value;
+    }
+  }
+  let result = `${words.join(" ")} Naira`;
+  if (kobo > 0) result += ` and ${numberUnderThousandToWords(kobo)} Kobo`;
+  return `${result.charAt(0).toUpperCase()}${result.slice(1)}`;
+};
+
+const getResponsivePriceFontSize = (amount) => {
+  if (amount >= 1_000_000_000) return 15;
+  if (amount >= 100_000_000) return 17;
+  if (amount >= 10_000_000) return 19;
+  return 16;
 };
 
 // Helper function to extract and format amenity value
@@ -731,12 +784,21 @@ const FullDetailsScreen = () => {
 
   // Property data derived from actual listing
   const propertyData = useMemo(
-    () => ({
+    () => {
+      const originalPriceAmount = Number(listing?.price || listing?.propertyPrice?.price || 0);
+      const activeDiscount = getActiveDiscount(listing?.discountOffer);
+      const priceAmount = Math.round((originalPriceAmount * (activeDiscount ? 1 - activeDiscount.percentage / 100 : 1) + Number.EPSILON) * 100) / 100;
+      return ({
       id: listing?._id || listingId,
       title:
         listing?.propertyName || listing?.propertyTitle || "",
       location: getLocationString(),
-      price: formatPrice(listing?.price || listing?.propertyPrice?.price),
+      price: formatPrice(priceAmount),
+      priceAmount,
+      originalPrice: formatPrice(originalPriceAmount),
+      priceInWords: amountInNairaWords(priceAmount),
+      discountOffer: activeDiscount,
+      discountEndDate: formatOfferEndDate(listing?.discountOffer),
       priceType: formatPricingPeriod(listing?.pricingPeriod),
       priceNote:
         listing?.securityDeposit > 0
@@ -764,7 +826,8 @@ const FullDetailsScreen = () => {
       rating: listing?.averageRating || null,
       isBooked: listing?.status === "BOOKED",
       reviews: listingReviews,
-    }),
+    });
+    },
     [
       listing,
       listingId,
@@ -1303,12 +1366,21 @@ const FullDetailsScreen = () => {
                     <Text style={styles.title}>{propertyData.title}</Text>
                   </View>
                   <Text style={styles.location}>{propertyData.location}</Text>
-                  <Text style={styles.price}>
-                    {propertyData.price}{" "}
-                    <Text style={styles.priceType}>
-                      {propertyData.priceType}
-                    </Text>
-                  </Text>
+                  <View style={styles.fullPriceRow}>
+                    <View style={styles.fullPriceAmountGroup}>
+                      {propertyData.discountOffer && <Text style={styles.fullOriginalPrice}>{propertyData.originalPrice}</Text>}
+                      <Text style={[styles.price, { fontSize: getResponsivePriceFontSize(propertyData.priceAmount) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                        {propertyData.price}
+                      </Text>
+                      <Text style={styles.priceType}>{propertyData.priceType}</Text>
+                    </View>
+                  </View>
+                  {propertyData.discountOffer && (
+                    <View style={styles.fullPromoBadge}>
+                      <Text style={styles.fullPromoBadgeText}>{propertyData.discountOffer.percentage}% OFF · Promo ends {propertyData.discountEndDate}</Text>
+                    </View>
+                  )}
+                  <Text style={styles.priceInWords}>In words: {propertyData.priceInWords}</Text>
 
                   {(listing.securityDeposit > 0 ||
                     listing.serviceCharge > 0) && (
@@ -1735,6 +1807,12 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#010135",
   },
+  fullPriceRow: { flexDirection: "row", alignItems: "baseline", width: "100%" },
+  fullPriceAmountGroup: { flexDirection: "row", alignItems: "baseline", gap: 5, maxWidth: "100%" },
+  fullOriginalPrice: { color: "#64748B", fontSize: 12, textDecorationLine: "line-through", flexShrink: 1 },
+  fullPromoBadge: { alignSelf: "flex-start", backgroundColor: "#FFF1F2", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, marginTop: 5 },
+  fullPromoBadgeText: { color: "#BE123C", fontSize: 11, fontWeight: "700" },
+  priceInWords: { color: "#64748B", fontSize: 11, lineHeight: 16, marginTop: 3 },
   priceType: {
     fontSize: 12,
     fontWeight: "500",

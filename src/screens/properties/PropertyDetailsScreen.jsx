@@ -81,6 +81,13 @@ import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules"
 import CircleInfo2Icon from "../../assets/icons/circle-info2.svg";
 import { getActiveDiscount, formatOfferEndDate } from "../../utils/discountOffer";
 
+const getResponsivePriceFontSize = (amount) => {
+  if (amount >= 1_000_000_000) return 16;
+  if (amount >= 100_000_000) return 18;
+  if (amount >= 10_000_000) return 20;
+  return 24;
+};
+
 /**
  * Formats a string to Title Case.
  * Handles custom_ prefix, underscores, and extra whitespace.
@@ -691,6 +698,10 @@ const PropertyDetailsScreen = () => {
         longitude: null,
       };
     }
+    const originalPriceAmount = Number(listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0);
+    const activeDiscount = getActiveDiscount(listing.discountOffer);
+    const priceAmount = Math.round((originalPriceAmount * (activeDiscount ? 1 - activeDiscount.percentage / 100 : 1) + Number.EPSILON) * 100) / 100;
+
     return {
       id: listing._id || listing.id,
       _id: listing._id || listing.id,
@@ -762,9 +773,10 @@ const PropertyDetailsScreen = () => {
         return listing.status;
       })(),
       bookedUntil: listing.bookedUntil || listing.bookingExpiryDate,
-      price: formatCurrency((listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0) * (getActiveDiscount(listing.discountOffer) ? (1 - getActiveDiscount(listing.discountOffer).percentage / 100) : 1)),
-      originalPrice: formatCurrency(listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0),
-      discountOffer: getActiveDiscount(listing.discountOffer),
+      price: formatCurrency(priceAmount),
+      priceAmount,
+      originalPrice: formatCurrency(originalPriceAmount),
+      discountOffer: activeDiscount,
       discountEndDate: formatOfferEndDate(listing.discountOffer),
       priceType: `per ${listing.pricingPeriod || "night"}`,
       rentalType: (() => {
@@ -2025,6 +2037,7 @@ const PropertyDetailsScreen = () => {
               </View>
             </View>
 
+            <View style={styles.locationAvailabilityRow}>
             {/* Location - Clickable */}
             <Pressable
               onPress={handleLocationPress}
@@ -2066,6 +2079,8 @@ const PropertyDetailsScreen = () => {
                   styles.availabilityText,
                   propertyData.isUnavailable && styles.bookedAvailabilityText,
                 ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
               >
                 {propertyData.status === "BOOKED" &&
                   propertyData.bookedUntil
@@ -2079,13 +2094,14 @@ const PropertyDetailsScreen = () => {
                         : "Unavailable"}
               </Text>
             </View>
+            </View>
 
             {/* Price Section */}
             <View style={styles.priceSection}>
               <View style={styles.priceRow}>
                 <View style={styles.priceAmountGroup}>
-                  {propertyData.discountOffer && <Text style={styles.originalPrice}>{propertyData.originalPrice}</Text>}
-                  <Text style={styles.price}>{propertyData.price}</Text>
+                  {propertyData.discountOffer && <Text style={[styles.originalPrice, propertyData.priceAmount >= 100000000 && styles.largeOriginalPrice]} numberOfLines={1}>{propertyData.originalPrice}</Text>}
+                  <Text style={[styles.price, { fontSize: getResponsivePriceFontSize(propertyData.priceAmount) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{propertyData.price}</Text>
                   <Text style={styles.priceType}>/ {propertyData.priceType}</Text>
                 </View>
                 <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
@@ -2909,15 +2925,23 @@ const styles = StyleSheet.create({
     height: 20,
     marginTop: 0,
   },
+  locationAvailabilityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    width: "100%",
+    marginBottom: 8,
+  },
   locationPressable: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     paddingVertical: 8,
     paddingHorizontal: 4,
-    marginBottom: 8,
-    borderRadius: 6,
+    flex: 1,
     minWidth: 0,
+    borderRadius: 6,
   },
   locationPressed: {
     backgroundColor: "rgba(25, 45, 255, 0.05)",
@@ -3012,19 +3036,21 @@ const styles = StyleSheet.create({
   availabilityRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
     marginBottom: 0,
     backgroundColor: "rgba(92, 184, 92, 0.1)", // Light green by default
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     borderRadius: 8,
-    alignSelf: "flex-start",
+    maxWidth: "46%",
+    flexShrink: 0,
   },
   bookedAvailabilityRow: {
     backgroundColor: "rgba(255, 59, 48, 0.1)", // Light red background for booked
   },
   availabilityText: {
-    fontSize: 14,
+    fontSize: 11,
+    flexShrink: 1,
     color: "#5CB85C",
     fontWeight: "600",
   },
@@ -3057,7 +3083,8 @@ const styles = StyleSheet.create({
   },
   promoDetailBadge: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: "#FFF1F2", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   promoDetailBadgeText: { color: "#BE123C", fontSize: 12, fontWeight: "700" },
-  originalPrice: { color: "#64748B", fontSize: 14, textDecorationLine: "line-through" },
+  originalPrice: { color: "#64748B", fontSize: 14, textDecorationLine: "line-through", flexShrink: 1 },
+  largeOriginalPrice: { fontSize: 10 },
   priceType: {
     fontSize: 14,
     color: "#666",

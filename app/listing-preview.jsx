@@ -101,6 +101,8 @@ const ListingPreview = () => {
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isHost = params.isHost === "true";
+  // Real listing id for "Edit listing" (drafts and "unknown" placeholders can't be edited from here)
+  const editableId = params.listingId && params.listingId !== "unknown" ? String(params.listingId) : null;
 
   // Fetch listing data from API if only listingId is provided
   useEffect(() => {
@@ -814,10 +816,15 @@ const ListingPreview = () => {
           <>
             <Pressable
               style={[styles.button, styles.secondaryButton]}
-              onPress={() => router.back()}
+              disabled={!editableId}
+              onPress={() =>
+                router.push({ pathname: "/(host-tabs)/listings", params: { editListingId: editableId } })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Edit listing"
             >
               <Text style={[styles.buttonText, styles.secondaryButtonText]}>
-                Back
+                Edit listing
               </Text>
             </Pressable>
             <Pressable

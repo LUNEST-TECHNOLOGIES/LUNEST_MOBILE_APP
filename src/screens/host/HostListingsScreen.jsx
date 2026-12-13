@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ChecksDoubleIcon from "../../assets/icons/listing/checks-double-v.svg";
 import InfoIcon from "../../assets/icons/listing/circle-info.svg";
 import CloseIcon from "../../assets/icons/listing/close-x.svg";
@@ -1284,6 +1284,22 @@ const HostListingsScreen = () => {
       setShowToast(true);
     }
   };
+
+  // Opened from the listing preview's "Edit listing": start the same edit flow once the listing is loaded
+  const editRequestHandled = useRef(null);
+  useEffect(() => {
+    const wanted = params.editListingId;
+    if (!wanted || editRequestHandled.current === wanted) return;
+    const match = allListings.find((l) => l.id === wanted || l._id === wanted || l.draftData?._id === wanted);
+    if (!match) return;
+    editRequestHandled.current = wanted;
+    // Run after this render so the edit flow's state updates don't cascade
+    queueMicrotask(() => {
+      router.setParams({ editListingId: undefined });
+      handleEditListing(match);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.editListingId, allListings.length]);
 
   // Navigate to edit a published listing (pending/rejected - uses full edit flow)
   const navigateToEditListing = async (listing, { startStep } = {}) => {

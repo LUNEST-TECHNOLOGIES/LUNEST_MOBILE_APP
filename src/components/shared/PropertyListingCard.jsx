@@ -14,6 +14,7 @@ import configService from "../../services/configService";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 import { toCardThumbUrl } from "../../utils/listingMedia";
 import { hideIfRemoved } from "../../lib/removedListings";
+import { getActiveDiscount } from "../../utils/discountOffer";
 
 // Card slide: loads the small card copy first and falls back to the original photo.
 const CardSlideImage = ({ source, ...rest }) => {
@@ -67,6 +68,7 @@ const PropertyListingCard = ({
   price = 0,
   currency = "₦",
   pricingPeriod = "night",
+  discountOffer = null,
   securityDeposit = 0,
   cleaningFee = 0,
   rating = null,
@@ -84,6 +86,8 @@ const PropertyListingCard = ({
   const [localFavorite, setLocalFavorite] = useState(isFavorite);
   const favorite = onFavoritePress ? isFavorite : localFavorite;
   const [containerWidth, setContainerWidth] = useState(SCREEN_WIDTH - 40);
+  const activeDiscount = getActiveDiscount(discountOffer);
+  const displayedPrice = activeDiscount ? Math.round(Number(price) * (1 - activeDiscount.percentage / 100)) : price;
   const scrollViewRef = useRef(null);
   
 
@@ -312,6 +316,7 @@ const PropertyListingCard = ({
         </View>
 
         {/* Verified Badge - styled like carousel cards */}
+        {activeDiscount && <View style={styles.promoBadge}><Text style={styles.promoBadgeText}>{activeDiscount.percentage}% OFF</Text></View>}
         {isVerified && (
           <View style={styles.verifiedBadgeContainer}>
             <View style={styles.verifiedContent}>
@@ -358,9 +363,10 @@ const PropertyListingCard = ({
         {/* Price and Availability Row */}
         <View style={styles.priceRow}>
           <View style={styles.priceContainer}>
+            {activeDiscount && <Text style={styles.originalPrice}>{currency}{formatPrice(price)}</Text>}
             <Text style={styles.price}>
               {currency}
-              {formatPrice(price)}
+              {formatPrice(displayedPrice)}
             </Text>
             <Text style={styles.perNight}>
               per {formatPricingPeriod(pricingPeriod)}
@@ -546,6 +552,9 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: 4,
   },
+  promoBadge: { position: "absolute", top: 12, left: 12, zIndex: 3, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  promoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  originalPrice: { color: "#64748B", textDecorationLine: "line-through", fontSize: 12 },
   price: {
     fontSize: 18,
     fontWeight: "700",
@@ -610,6 +619,7 @@ export default hideIfRemoved(memo(PropertyListingCard, (prevProps, nextProps) =>
     prevProps.isAvailable === nextProps.isAvailable &&
     prevProps.status === nextProps.status &&
     prevProps.price === nextProps.price &&
+    prevProps.discountOffer === nextProps.discountOffer &&
     prevProps.pricingPeriod === nextProps.pricingPeriod &&
     prevProps.title === nextProps.title &&
     prevProps.location === nextProps.location &&

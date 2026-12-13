@@ -14,6 +14,7 @@ import { toCardThumbUrl } from "../utils/listingMedia";
 import { hideIfRemoved } from "../lib/removedListings";
 import { getAmenityIcon } from "../utils/amenityIcons";
 import PropertyRating from "./ui/PropertyRating";
+import { getActiveDiscount } from "../utils/discountOffer";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 // Calculate card width to fit 2 cards with 16px padding on sides and 12px gap between
@@ -51,6 +52,7 @@ const PropertyCard = ({
   location = "",
   price = 0,
   pricingPeriod = "night",
+  discountOffer = null,
   currency = "₦",
   rating = null, // Default to null for unrated properties
   isFavorite = false,
@@ -128,6 +130,8 @@ const PropertyCard = ({
     if (period.includes("day")) return "/day";
     return "/night";
   })();
+  const activeDiscount = getActiveDiscount(discountOffer);
+  const displayedPrice = activeDiscount ? Math.round(Number(price) * (1 - activeDiscount.percentage / 100)) : price;
 
   return (
     <Pressable
@@ -157,6 +161,11 @@ const PropertyCard = ({
         )}
 
         {/* Overlay Content */}
+        {activeDiscount && (
+          <View style={styles.promoBadge}>
+            <Text style={styles.promoBadgeText}>{activeDiscount.percentage}% OFF</Text>
+          </View>
+        )}
         {/* Booked Status Badge overlaying the image */}
         {status === "BOOKED" && (
           <View style={styles.bookedBadgeContainer}>
@@ -234,7 +243,8 @@ const PropertyCard = ({
         <View style={styles.bottomRow}>
           <Text style={styles.price}>
             {currency}
-            {formatPrice(price)}
+            {activeDiscount ? <Text style={styles.originalPrice}>{formatPrice(price)} </Text> : null}
+            {formatPrice(displayedPrice)}
             <Text style={styles.perNight}>{periodLabel}</Text>
           </Text>
 
@@ -276,6 +286,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#F5F5F5",
     position: "relative",
   },
+  promoBadge: { position: "absolute", top: 9, left: 9, zIndex: 2, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  promoBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
+  originalPrice: { color: "#7C7C7C", textDecorationLine: "line-through", fontWeight: "500" },
   image: {
     ...StyleSheet.absoluteFill,
   },

@@ -60,6 +60,25 @@ const parseLandmarks = (value) => {
   }
 };
 
+const resolveListingPrice = (...values) => {
+  for (const value of values) {
+    if (value === undefined || value === null || value === "") continue;
+    const parsed = Number(String(value).replace(/[^0-9.]/g, ""));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+};
+
+const normalizeListingPricingPeriod = (value) => {
+  const period = String(value || "").trim().toLowerCase().replace(/^per\s+/i, "");
+  if (["night", "nightly"].includes(period)) return "night";
+  if (["week", "weekly"].includes(period)) return "week";
+  if (["month", "monthly"].includes(period)) return "month";
+  if (["year", "yearly", "annual", "annually"].includes(period)) return "year";
+  if (["day", "daily"].includes(period)) return "day";
+  return period || "night";
+};
+
 // Filter tab options for Host Listings
 const FILTER_TABS = [
   { id: "all", label: "All" },
@@ -1369,9 +1388,10 @@ const HostListingsScreen = () => {
         roomSizes: Array.isArray(fullListing.roomSizes) ? fullListing.roomSizes : [],
         termsAgreed: fullListing.termsAgreed !== undefined ? fullListing.termsAgreed : false,
         // Pricing
-        price: fullListing.price || priceData.price || 0,
-        pricingPeriod:
-          fullListing.pricingPeriod || priceData.frequency || "night",
+        price: resolveListingPrice(fullListing.price, priceData.price, priceData.amount, listing.price),
+        pricingPeriod: normalizeListingPricingPeriod(
+          fullListing.pricingPeriod || priceData.frequency || priceData.pricingPeriod || listing.pricingPeriod || listing.priceUnit,
+        ),
         securityDeposit: (() => {
           const c = [fullListing.securityDeposit, fullListing.cautionFee, priceData.securityDeposit, priceData.cautionFee].find(v => {
             if (v === undefined || v === null || v === "") return false;
@@ -1391,6 +1411,7 @@ const HostListingsScreen = () => {
         serviceCharge: fullListing.serviceCharge || priceData.serviceCharge || 0,
         cleaningFee: fullListing.cleaningFee || priceData.cleaningFee || 0,
         acceptRefund: fullListing.acceptRefund !== undefined ? fullListing.acceptRefund : true,
+        discountOffer: fullListing.discountOffer || { enabled: false, percentage: 0, startDate: null, endDate: null },
         // Media
         photos: photosList,
         images: photosList,

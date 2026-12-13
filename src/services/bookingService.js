@@ -72,23 +72,23 @@ class BookingService {
     const subtotal = round2(safeTaxable + safeDeposit);
     const discountedSubtotal = round2(discountedTaxable + safeDeposit);
 
-    const guestBase = discountedSubtotal;
-    let guestFee = guestBase > 0 ? round2((guestBase * GUEST_FEE_PERCENT) / 100) : 0;
-    if (guestBase > 0 && guestFee === 0) guestFee = 0.01;
+    const feeBase = discountedTaxable;
+    let guestFee = feeBase > 0 ? round2((feeBase * GUEST_FEE_PERCENT) / 100) : 0;
+    if (feeBase > 0 && guestFee === 0) guestFee = 0.01;
 
     let guestVat = guestFee > 0 ? round2((guestFee * VAT_PERCENT) / 100) : 0;
     if (guestFee > 0 && guestVat === 0) guestVat = 0.01;
 
     const appCharge = round2(guestFee + guestVat);
-    const guestTotal = round2(guestBase + guestFee + guestVat);
+    const guestTotal = round2(discountedSubtotal + guestFee + guestVat);
 
-    let hostFee = safeTaxable > 0 ? round2((safeTaxable * HOST_FEE_PERCENT) / 100) : 0;
-    if (safeTaxable > 0 && hostFee === 0) hostFee = 0.01;
+    let hostFee = discountedTaxable > 0 ? round2((discountedTaxable * HOST_FEE_PERCENT) / 100) : 0;
+    if (discountedTaxable > 0 && hostFee === 0) hostFee = 0.01;
 
     let hostVat = hostFee > 0 ? round2((hostFee * VAT_PERCENT) / 100) : 0;
     if (hostFee > 0 && hostVat === 0) hostVat = 0.01;
 
-    const hostEarnings = round2(Math.max(0, safeTaxable - hostFee - hostVat));
+    const hostEarnings = round2(Math.max(0, discountedTaxable - hostFee - hostVat));
 
     return {
       rentFee: safeRent,

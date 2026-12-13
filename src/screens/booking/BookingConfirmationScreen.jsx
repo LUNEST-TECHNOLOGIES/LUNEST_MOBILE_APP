@@ -304,6 +304,9 @@ const BookingConfirmationScreen = () => {
 
   // Base values
   const baseRentFee = Number(pBreakdown?.rentFee ?? booking?.rentFee ?? params.rentFee ?? booking?.amount ?? 0);
+  const originalRentFee = Number(pBreakdown?.originalRentFee ?? baseRentFee);
+  const promotionDiscount = Number(pBreakdown?.promotionDiscount ?? Math.max(0, originalRentFee - baseRentFee));
+  const promotionPercentage = Number(pBreakdown?.discountPercentage ?? 0);
   const baseServiceCharge = Number(pBreakdown?.serviceCharge ?? booking?.serviceCharge ?? booking?.listing?.serviceCharge ?? params.serviceCharge ?? 0);
   const baseSecurityDeposit = Number(pBreakdown?.securityDeposit ?? pBreakdown?.cautionFee ?? booking?.securityDeposit ?? booking?.listing?.securityDeposit ?? booking?.listing?.cautionFee ?? params.securityDeposit ?? params.cautionFee ?? 0);
 
@@ -319,7 +322,7 @@ const BookingConfirmationScreen = () => {
 
   const displayGuestFee = pBreakdown?.guestFee !== undefined && !hasRecalculated
     ? Number(pBreakdown.guestFee)
-    : (displayAfterCoupon > 0 ? Math.max(0.01, Math.round(((displayAfterCoupon * guestFeePercent) / 100 + Number.EPSILON) * 100) / 100) : 0);
+    : (displayDiscountedTaxable > 0 ? Math.max(0.01, Math.round(((displayDiscountedTaxable * guestFeePercent) / 100 + Number.EPSILON) * 100) / 100) : 0);
   const displayGuestVat = pBreakdown?.guestVat !== undefined && !hasRecalculated
     ? Number(pBreakdown.guestVat)
     : (displayGuestFee > 0 ? Math.max(0.01, Math.round(((displayGuestFee * vatPercent) / 100 + Number.EPSILON) * 100) / 100) : 0);
@@ -1799,6 +1802,18 @@ const BookingConfirmationScreen = () => {
                     ₦{formatCurrency(rentFee)}
                   </Text>
                 </View>
+                {promotionDiscount > 0 && (
+                  <>
+                    <View style={[styles.detailRow, styles.breakdownRow, { marginBottom: 2 }]}>
+                      <Text style={[styles.detailLabel, { color: "#2E7D32" }]}>Original rent:</Text>
+                      <Text style={[styles.detailValue, { color: "#666" }]}>₦{formatCurrency(originalRentFee)}</Text>
+                    </View>
+                    <View style={[styles.detailRow, styles.breakdownRow, { marginBottom: 2 }]}>
+                      <Text style={[styles.detailLabel, { color: "#2E7D32", fontWeight: "600" }]}>Promo discount{promotionPercentage > 0 ? ` (${promotionPercentage}%)` : ""}:</Text>
+                      <Text style={[styles.detailValue, { color: "#2E7D32", fontWeight: "600" }]}>−₦{formatCurrency(promotionDiscount)}</Text>
+                    </View>
+                  </>
+                )}
                 <View style={[styles.detailRow, styles.breakdownRow, { marginBottom: 2 }]}>
                   <Text style={styles.detailLabel}>Service Charge:</Text>
                   <Text style={styles.detailValue}>

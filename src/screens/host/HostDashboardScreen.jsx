@@ -11,6 +11,7 @@ import { isDeviceOffline, subscribeConnection } from "../../services/connectionS
 
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
     ActivityIndicator,
     RefreshControl,
@@ -44,6 +45,7 @@ import dashboardService from "../../services/dashboardService";
 import locationService from "../../services/locationService";
 import { HostDashboardSkeleton } from "../../components/skeletons";
 import useFloatingButtonBottom from "../../hooks/useFloatingButtonBottom";
+import ListingApprovedModal from "../../components/host/ListingApprovedModal";
 
 const HostDashboardScreen = () => {
   const fabBottom = useFloatingButtonBottom();
@@ -70,6 +72,7 @@ const HostDashboardScreen = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(() => new Date(queryClient.getQueryState(['hostDashboardSnapshot'])?.dataUpdatedAt || Date.now()));
   const [showingSaved, setShowingSaved] = useState(!!savedDashboard);
+  const [approvedListingNotice, setApprovedListingNotice] = useState(null);
 
   // Dashboard data state - initialized with defaults
   const [dashboardData, setDashboardData] = useState(savedDashboard || {
@@ -150,6 +153,32 @@ const HostDashboardScreen = () => {
       const result = await dashboardService.fetchHostDashboard();
 
       if (result.success && result.data) {
+        const currentListings = Array.isArray(result.data.listingStatuses)
+          ? result.data.listingStatuses
+          : (Array.isArray(result.data.listings) ? result.data.listings : []);
+        try {
+          const user = await authService.getUserData();
+          const hostId = user?._id || user?.id || user?.userId || "current";
+          const storageKey = `lunest_listing_status_snapshot_${hostId}`;
+          const previousRaw = await AsyncStorage.getItem(storageKey);
+          const previous = previousRaw ? JSON.parse(previousRaw) : null;
+          const approved = currentListings.find((listing) => {
+            const id = String(listing._id || listing.id || "");
+            const normalizeStatus = (status) => String(status || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+            const before = normalizeStatus(previous?.[id]);
+            const after = normalizeStatus(listing.status);
+            const wasPending = ["PENDING", "PENDING_REVIEW", "UNDER_REVIEW", "IN_REVIEW", "SUBMITTED"].includes(before);
+            return id && wasPending && ["AVAILABLE", "LIVE", "ACTIVE", "APPROVED"].includes(after);
+          });
+          if (approved) setApprovedListingNotice({
+            id: String(approved._id || approved.id),
+            name: approved.propertyName || approved.propertyTitle || approved.title || "your property",
+          });
+          const snapshot = Object.fromEntries(currentListings.map((listing) => [String(listing._id || listing.id), String(listing.status || "").toUpperCase()]));
+          await AsyncStorage.setItem(storageKey, JSON.stringify(snapshot));
+        } catch (approvalTrackError) {
+          console.warn("[HostDashboard] Could not track listing approval announcement:", approvalTrackError?.message);
+        }
         queryClient.setQueryData(['hostDashboardSnapshot'], result.data);
         setShowingSaved(false);
         setDashboardData((prev) => ({
@@ -480,6 +509,16 @@ const HostDashboardScreen = () => {
       <TourAnchor id="tour-host-create-listing" style={[styles.fabAnchor, { bottom: fabBottom }]}>
         <CreateListingFAB onPress={handleCreateListing} style={styles.fabInAnchor} />
       </TourAnchor>
+      <ListingApprovedModal
+        visible={!!approvedListingNotice}
+        propertyName={approvedListingNotice?.name}
+        onClose={() => setApprovedListingNotice(null)}
+        onViewLiveListing={() => {
+          const listingId = approvedListingNotice?.id;
+          setApprovedListingNotice(null);
+          if (listingId) router.push({ pathname: "/listing-preview", params: { listingId } });
+        }}
+      />
     </SafeAreaView>
   );
 };

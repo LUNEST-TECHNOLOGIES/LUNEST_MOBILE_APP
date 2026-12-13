@@ -1,4 +1,5 @@
 import "../src/lib/pressableStyleFix";
+import "../src/lib/webAlertFix";
 import inactivityTimeoutService from "../src/services/inactivityTimeoutService";
 import { restoreOfflineQueries } from "../src/lib/offlineQueries";
 import BootScreen from "../src/components/common/BootScreen";
@@ -13,6 +14,7 @@ import { ProductTourOverlay } from "../src/components/tour";
 import { useReferralTracker } from "../src/hooks/useReferralTracker";
 import OfflineBanner from "../src/components/common/OfflineBanner";
 import GlobalToast from "../src/components/common/GlobalToast";
+import WebAlertHost from "../src/components/common/WebAlertHost";
 import { startAppEvents } from "../src/services/appEvents";
 import { instrumentServices } from "../src/services/eventInstrumentation";
 import AppUpdatePrompt from "../src/components/common/AppUpdatePrompt";
@@ -192,6 +194,7 @@ export default function RootLayout() {
                 )}
                 <CookieConsentBanner />
                 <GlobalToast />
+                <WebAlertHost />
                 <AppUpdatePrompt />
               </SafeAreaProvider>
             </AccountStatusProvider>

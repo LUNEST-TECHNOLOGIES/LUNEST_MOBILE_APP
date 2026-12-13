@@ -301,6 +301,11 @@ class DashboardService {
           yearlyEarnings: yearlyData.yearlyEarnings,
           years: yearlyData.years,
           listings: formattedListings,
+          listingStatuses: listings.map((listing) => ({
+            id: String(listing._id || listing.id || ""),
+            propertyName: listing.propertyName || listing.propertyTitle || listing.title || "your property",
+            status: listing.status || "",
+          })).filter((listing) => listing.id),
           recentActivities: this.formatRecentActivities({
             bookings,
             listings,

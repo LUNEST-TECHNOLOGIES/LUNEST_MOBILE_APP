@@ -34,6 +34,7 @@ import inactivityTimeoutService from "../../services/inactivityTimeoutService";
 import profileService from "../../services/profileService";
 import { getUserData } from "../../services/userDataService";
 import * as ImageUtils from "../../utils/imageUtils";
+import { getActiveDiscount } from "../../utils/discountOffer";
 
 // Default property image fallback
 const DEFAULT_PROPERTY_IMAGE = require("../../assets/images/prop_image.png");
@@ -158,7 +159,13 @@ const BookingSummary = () => {
     }
     return parseFloat(params.amount) || 0;
   })();
-  const rentalPrice = isNaN(rawPrice) ? 0 : rawPrice;
+  const originalRentalPrice = isNaN(rawPrice) ? 0 : rawPrice;
+  const activePromo = !fromReservation && !params.bookingId
+    ? getActiveDiscount(fetchedListing?.discountOffer)
+    : null;
+  const rentalPrice = activePromo
+    ? Math.round((originalRentalPrice * (1 - activePromo.percentage / 100) + Number.EPSILON) * 100) / 100
+    : originalRentalPrice;
 
   // Calculate number of nights from check-in and check-out dates
   const calculateNumberOfNights = () => {
@@ -498,8 +505,8 @@ const BookingSummary = () => {
   const discountedHostSubtotal = round2(Math.max(0, hostSubtotal - couponDiscountAmount));
   const discountedGuestBase = round2(discountedHostSubtotal + securityDeposit);
   
-  // App fee and VAT calculated on DISCOUNTED guest base (Net Rent/SC + Full Caution)
-  const guestFeeBase = discountedGuestBase > 0 ? round2((discountedGuestBase * GUEST_FEE_PERCENT) / 100) : 0;
+  // App fee and VAT apply to discounted rent and service charge, excluding refundable caution.
+  const guestFeeBase = discountedHostSubtotal > 0 ? round2((discountedHostSubtotal * GUEST_FEE_PERCENT) / 100) : 0;
   const guestVat = guestFeeBase > 0 ? round2((guestFeeBase * VAT_PERCENT) / 100) : 0;
   const appCharge = round2(guestFeeBase + guestVat);
 
@@ -520,6 +527,9 @@ const BookingSummary = () => {
   const finalServiceCharge = pb?.serviceCharge ?? serviceCharge;
   const finalSecurityDeposit = pb?.securityDeposit ?? pb?.cautionFee ?? securityDeposit;
   const finalCouponDiscount = pb?.couponDiscount ?? couponDiscountAmount;
+  const finalPromotionDiscount = pb?.promotionDiscount ?? (activePromo ? round2((originalRentalPrice - rentalPrice) * periodUnits) : 0);
+  const finalDiscountPercentage = pb?.discountPercentage ?? activePromo?.percentage ?? 0;
+  const finalOriginalRentSubtotal = pb?.originalRentFee ?? (activePromo ? round2(originalRentalPrice * periodUnits) : finalRentSubtotal);
   const finalDiscountedSubtotal = pb?.discountedSubtotal ?? discountedGuestBase;
   const finalGuestFee = pb?.guestFee ?? guestFeeBase;
   const finalGuestVat = pb?.guestVat ?? guestVat;
@@ -645,6 +655,9 @@ const BookingSummary = () => {
     pricing: {
       rentalPrice,
       rentalSubtotal: finalRentSubtotal,
+      originalRentalSubtotal: finalOriginalRentSubtotal,
+      promotionDiscount: finalPromotionDiscount,
+      discountPercentage: finalDiscountPercentage,
       numberOfUnits: periodUnits,
       pricingPeriod,
       periodLabel,
@@ -1396,6 +1409,18 @@ const BookingSummary = () => {
                 </Text>
               </View>
 
+              {bookingSummary.pricing.promotionDiscount > 0 && (
+                <>
+                  <View style={styles.priceRow}>
+                    <Text style={styles.priceLabel}>Original rental price</Text>
+                    <Text style={styles.priceAmount}>₦{Number(bookingSummary.pricing.originalRentalSubtotal).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+                  </View>
+                  <View style={styles.priceRow}>
+                    <Text style={[styles.priceLabel, { color: "#27AE60" }]}>Promo discount ({bookingSummary.pricing.discountPercentage}%)</Text>
+                    <Text style={[styles.priceAmount, { color: "#27AE60" }]}>−₦{Number(bookingSummary.pricing.promotionDiscount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+                  </View>
+                </>
+              )}
               {/* Subtotal Before Coupon */}
               <View style={[styles.priceRow, styles.subtotalRow]}>
                 <Text style={styles.subtotalLabel}>Subtotal:</Text>
@@ -1502,7 +1527,7 @@ const BookingSummary = () => {
                     App Charge ({GUEST_FEE_PERCENT}%)
                   </Text>
                   <Text style={styles.priceSublabel}>
-                    {bookingSummary.pricing.couponDiscount > 0 ? "Calculated on discounted amount. Note: caution fee is NOT discounted." : ""}
+                    {bookingSummary.pricing.couponDiscount > 0 || bookingSummary.pricing.promotionDiscount > 0 ? "Calculated on discounted rent and service charge. Caution fee is excluded." : "Calculated on rent and service charge; caution fee is excluded."}
                   </Text>
                 </View>
                 <Text style={styles.priceAmount}>

@@ -28,7 +28,7 @@ import { formatPlace } from "../../utils/listingLocation";
  */
 // Same cards in the same order with the same photo, price, status and favourite.
 const topPickSignature = (item) =>
-  [item.id, item.image?.uri, item.price, item.status, item.bookedUntil, item.isFavorite, item.title, item.location].join("|");
+  [item.id, item.image?.uri, item.price, item.status, item.bookedUntil, item.isFavorite, item.title, item.location, item.discountOffer?.enabled, item.discountOffer?.percentage, item.discountOffer?.endDate].join("|");
 const sameTopPicks = (a = [], b = []) =>
   a.length === b.length && a.every((item, index) => topPickSignature(item) === topPickSignature(b[index]));
 
@@ -144,6 +144,7 @@ const TopPicksSection = ({
               status: data.status || listing.status || "AVAILABLE",
               bookedUntil: data.bookedUntil || listing.bookedUntil || null,
               listingData: data,
+              discountOffer: data.discountOffer || listing.discountOffer || null,
             };
           });
           // A background refresh usually returns the same picks: keep the cards
@@ -253,6 +254,7 @@ const TopPicksSection = ({
           status: listing.status || "AVAILABLE", // Include status for availability display
           isAvailable: listing.status === "AVAILABLE", // Show as bookable
           listingData: listing, // Store full listing data
+          discountOffer: listing.discountOffer || null,
         }});
 
         setListings(transformedListings);
@@ -375,6 +377,7 @@ const TopPicksSection = ({
               location={listing.location}
               price={listing.price}
               pricingPeriod={listing.pricingPeriod}
+              discountOffer={listing.discountOffer}
               currency={listing.currency || listing.currencySymbol || "₦"}
               rating={listing.rating}
               status={listing.status}

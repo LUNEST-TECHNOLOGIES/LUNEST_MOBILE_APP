@@ -1548,6 +1548,9 @@ class ListingService {
       payload.serviceCharge = serviceVal;
       payload.cleaningFee = cleaningVal;
       payload.acceptRefund = typeof draftData.acceptRefund === "boolean" ? draftData.acceptRefund : null;
+      payload.discountOffer = draftData.discountOffer && typeof draftData.discountOffer === "object"
+        ? { enabled: draftData.discountOffer.enabled === true, percentage: Number(draftData.discountOffer.percentage) || 0, startDate: draftData.discountOffer.startDate || null, endDate: draftData.discountOffer.endDate || null }
+        : { enabled: false, percentage: 0, startDate: null, endDate: null };
       payload.currentStep = toNum(draftData.currentStep) || 1;
       payload.termsAgreed = draftData.termsAgreed === true || draftData.termsAgreed === "true";
       
@@ -1791,6 +1794,7 @@ class ListingService {
           houseRules: d.regulations || d.houseRules || [],
           regulations: d.regulations || d.houseRules || [],
           additionalRules: d.additionalRules || "",
+          discountOffer: d.discountOffer || { enabled: false, percentage: 0, startDate: null, endDate: null },
           address: d.address || d.propertyLocation?.fullAddress || "",
           addressLine2: d.addressLine2 || "",
           lga: d.lga || "",

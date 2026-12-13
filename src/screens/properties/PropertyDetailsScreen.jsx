@@ -79,6 +79,7 @@ import StarIcon from "../../assets/icons/star.svg";
 import ArrowLeftIcon from "../../assets/icons/arrow-left.svg";
 import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
 import CircleInfo2Icon from "../../assets/icons/circle-info2.svg";
+import { getActiveDiscount, formatOfferEndDate } from "../../utils/discountOffer";
 
 /**
  * Formats a string to Title Case.
@@ -761,7 +762,10 @@ const PropertyDetailsScreen = () => {
         return listing.status;
       })(),
       bookedUntil: listing.bookedUntil || listing.bookingExpiryDate,
-      price: formatCurrency(listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0),
+      price: formatCurrency((listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0) * (getActiveDiscount(listing.discountOffer) ? (1 - getActiveDiscount(listing.discountOffer).percentage / 100) : 1)),
+      originalPrice: formatCurrency(listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0),
+      discountOffer: getActiveDiscount(listing.discountOffer),
+      discountEndDate: formatOfferEndDate(listing.discountOffer),
       priceType: `per ${listing.pricingPeriod || "night"}`,
       rentalType: (() => {
         if (listing.intent === "SELL") return "For Sale";
@@ -2079,9 +2083,17 @@ const PropertyDetailsScreen = () => {
             {/* Price Section */}
             <View style={styles.priceSection}>
               <View style={styles.priceRow}>
-                <Text style={styles.price}>{propertyData.price}</Text>
+                <View style={styles.priceAmountGroup}>
+                  {propertyData.discountOffer && <Text style={styles.originalPrice}>{propertyData.originalPrice}</Text>}
+                  <Text style={styles.price}>{propertyData.price}</Text>
+                </View>
                 <Text style={styles.priceType}>{propertyData.priceType}</Text>
               </View>
+              {propertyData.discountOffer && (
+                <View style={styles.promoDetailBadge}>
+                  <Text style={styles.promoDetailBadgeText}>{propertyData.discountOffer.percentage}% OFF · Promo ends {propertyData.discountEndDate}</Text>
+                </View>
+              )}
               <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
 
               {/* Caution fee and service charge removed as per user request (visible in full details) */}
@@ -3021,21 +3033,32 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
   },
   priceSection: {
-    flexDirection: "row",
+    flexDirection: "column",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "stretch",
+    gap: 8,
     marginBottom: 8,
   },
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
-    gap: 4,
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  priceAmountGroup: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 5,
+    flexShrink: 1,
   },
   price: {
     fontSize: 24,
     fontWeight: "700",
     color: "#010135",
   },
+  promoDetailBadge: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: "#FFF1F2", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  promoDetailBadgeText: { color: "#BE123C", fontSize: 12, fontWeight: "700" },
+  originalPrice: { color: "#64748B", fontSize: 14, textDecorationLine: "line-through" },
   priceType: {
     fontSize: 14,
     color: "#666",

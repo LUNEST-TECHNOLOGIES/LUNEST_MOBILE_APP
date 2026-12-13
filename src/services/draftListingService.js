@@ -221,7 +221,6 @@ class DraftListingService {
   }
 
   scheduleDatabaseSync(draftData) {
-    if (draftData?.isEditing || draftData?.editingListingId) return Promise.resolve();
     pendingSyncs.set(draftData.draftId, draftData);
 
     const existingTimer = syncTimers.get(draftData.draftId);
@@ -244,8 +243,34 @@ class DraftListingService {
    * @returns {Promise<void>}
    */
   syncToDatabase(draftData) {
-    // Edits of an existing listing are PATCHed on submit; syncing them as drafts would create a second listing.
-    if (draftData?.isEditing || draftData?.editingListingId) return Promise.resolve();
+    // Existing listings are patched in place. Persist pricing while an edit is
+    // saved as a draft without creating a duplicate listing record.
+    if (draftData?.isEditing || draftData?.editingListingId) {
+      const listingId = draftData.editingListingId || draftData._id || draftData.id;
+      const rawPrice = draftData.price ?? draftData.propertyPrice?.price;
+      const price = Number(String(rawPrice ?? "").replace(/[^0-9.]/g, ""));
+      const period = String(draftData.pricingPeriod || draftData.propertyPrice?.frequency || "")
+        .trim().toLowerCase().replace(/^per\s+/, "");
+      if (!listingId || !Number.isFinite(price) || price <= 0 || !period) return Promise.resolve();
+      const syncKey = `edit:${listingId}`;
+      const previousSync = activeSyncs.get(syncKey) || Promise.resolve();
+      const sync = previousSync.catch(() => {}).then(() => listingService.updateListing(listingId, {
+        price,
+        pricingPeriod: period,
+        propertyPrice: {
+          ...(draftData.propertyPrice && typeof draftData.propertyPrice === "object" ? draftData.propertyPrice : {}),
+          price,
+          frequency: `per ${period}`,
+        },
+      }));
+      if (pendingSyncs.get(draftData.draftId) === draftData) pendingSyncs.delete(draftData.draftId);
+      activeSyncs.set(syncKey, sync);
+      sync.then(
+        () => { if (activeSyncs.get(syncKey) === sync) activeSyncs.delete(syncKey); },
+        () => { if (activeSyncs.get(syncKey) === sync) activeSyncs.delete(syncKey); },
+      );
+      return sync;
+    }
     const existing = activeSyncs.get(draftData.draftId);
     const started = this.runDatabaseSync(draftData);
     if (existing) return existing;
@@ -737,6 +762,7 @@ class DraftListingService {
       cautionFee: params.cautionFee !== undefined ? params.cautionFee : (params.securityDeposit || ""),
       cleaningFee: params.cleaningFee || "",
       serviceCharge: params.serviceCharge || "",
+      discountOffer: params.discountOffer || { enabled: false, percentage: 0, startDate: null, endDate: null },
       acceptRefund: params.acceptRefund === true || params.acceptRefund === "true" ? true : params.acceptRefund === false || params.acceptRefund === "false" ? false : null,
       // Step 8
       instantBooking: params.instantBooking || "false",

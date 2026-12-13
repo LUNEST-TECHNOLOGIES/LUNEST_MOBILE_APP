@@ -796,6 +796,7 @@ const HomeScreen = () => {
             return curr;
           })(),
           pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
+          discountOffer: listing.discountOffer || null,
           securityDeposit: listing.securityDeposit || listing.propertyPrice?.securityDeposit || 0,
           cleaningFee: listing.cleaningFee || listing.propertyPrice?.cleaningFee || 0,
           rating: listing.averageRating || listing.rating || null,

@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ToastNotification from "../../src/components/common/ToastNotification";
+import UnifiedDatePicker from "../../src/components/common/UnifiedDatePicker";
 import CancelConfirmationModal from "../../src/components/create-listing/CancelConfirmationModal";
 import { useDraftListing } from "../../src/hooks/useDraftListing";
 import draftListingService from "../../src/services/draftListingService";
@@ -72,6 +73,15 @@ const PRICING_PERIODS = [
   { id: "month", label: "Per Month" },
   { id: "year", label: "Per Year" },
 ];
+const normalizePricingPeriod = (value) => {
+  const period = String(value || "").trim().toLowerCase().replace(/^per\s+/i, "");
+  if (["night", "nightly"].includes(period)) return "night";
+  if (["week", "weekly"].includes(period)) return "week";
+  if (["month", "monthly"].includes(period)) return "month";
+  if (["year", "yearly", "annual", "annually"].includes(period)) return "year";
+  if (["day", "daily"].includes(period)) return "day";
+  return period;
+};
 
 // Money inputs keep digits in state/draft and show thousands separators (1,250,000).
 const MAX_AMOUNT_DIGITS = 12;
@@ -80,6 +90,13 @@ const formatAmount = (value) => {
   const digits = toDigits(value);
   return digits ? Number(digits).toLocaleString("en-US") : "";
 };
+const validDiscountDates = (start, end) => {
+  if (!start || !end) return false;
+  const startDay = new Date(start); startDay.setHours(0, 0, 0, 0);
+  const endDay = new Date(end); endDay.setHours(0, 0, 0, 0);
+  return endDay >= startDay;
+};
+const dateOnly = (date) => date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : null;
 
 const Pricing = () => {
   const router = useRouter();
@@ -96,6 +113,11 @@ const Pricing = () => {
   const [serviceCharge, setServiceCharge] = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [acceptRefund, setAcceptRefund] = useState(null); // Force explicit selection
+  const [discountEnabled, setDiscountEnabled] = useState(false);
+  const [discountPercent, setDiscountPercent] = useState("");
+  const [discountStartDate, setDiscountStartDate] = useState(null);
+  const [discountEndDate, setDiscountEndDate] = useState(null);
+  const [discountDatePicker, setDiscountDatePicker] = useState(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
 
   // Toast Notification state
@@ -133,7 +155,7 @@ const Pricing = () => {
       draftData.propertyPrice?.securityDeposit, draftData.propertyPrice?.cautionFee
     );
     const serviceValue = firstNum(draftData.serviceCharge);
-    const periodValue = draftData.pricingPeriod || (draftData.propertyPrice?.frequency ? String(draftData.propertyPrice.frequency).replace(/^per\s+/, "") : "") || "";
+    const periodValue = normalizePricingPeriod(draftData.pricingPeriod || draftData.propertyPrice?.frequency || draftData.propertyPrice?.pricingPeriod);
     const keep = (field) => !touched.current.has(field);
 
     if (priceValue && keep("price")) {
@@ -144,6 +166,13 @@ const Pricing = () => {
     if (securityValue && keep("securityDeposit")) setSecurityDeposit((cur) => cur || securityValue);
     if (serviceValue && keep("serviceCharge")) setServiceCharge((cur) => cur || serviceValue);
     if (typeof draftData.acceptRefund === "boolean" && keep("acceptRefund")) setAcceptRefund(draftData.acceptRefund);
+    const offer = draftData.discountOffer || {};
+    if (keep("discountOffer")) {
+      setDiscountEnabled(offer.enabled === true);
+      setDiscountPercent(offer.percentage != null ? String(offer.percentage) : "");
+      setDiscountStartDate(offer.startDate ? new Date(offer.startDate) : null);
+      setDiscountEndDate(offer.endDate ? new Date(offer.endDate) : null);
+    }
   }, [draftData, effectiveIntent, isSaleMode]);
 
 
@@ -161,17 +190,37 @@ const Pricing = () => {
         setPrice(updates.price);
       }
     }
-    if (updates.pricingPeriod !== undefined)
+    if (updates.pricingPeriod !== undefined) {
+      updates.pricingPeriod = normalizePricingPeriod(updates.pricingPeriod);
+      finalUpdates.pricingPeriod = updates.pricingPeriod;
       setSelectedPeriod(updates.pricingPeriod);
+    }
     if (updates.securityDeposit !== undefined)
       setSecurityDeposit(updates.securityDeposit);
     if (updates.serviceCharge !== undefined)
       setServiceCharge(updates.serviceCharge);
     if (updates.acceptRefund !== undefined)
       setAcceptRefund(updates.acceptRefund);
+    if (updates.discountOffer !== undefined) {
+      const offer = updates.discountOffer || {};
+      setDiscountEnabled(offer.enabled === true);
+      setDiscountPercent(offer.percentage != null ? String(offer.percentage) : "");
+      setDiscountStartDate(offer.startDate ? new Date(offer.startDate) : null);
+      setDiscountEndDate(offer.endDate ? new Date(offer.endDate) : null);
+    }
 
     saveDraftData(finalUpdates);
   };
+
+  // Read touched refs only when a save action is invoked, not during render.
+  const getSavedRentalPricing = () => ({
+    price: touched.current.has("price")
+      ? price
+      : (price || toDigits(draftData?.price ?? draftData?.propertyPrice?.price ?? "")),
+    pricingPeriod: touched.current.has("pricingPeriod")
+      ? selectedPeriod
+      : (selectedPeriod || normalizePricingPeriod(draftData?.pricingPeriod || draftData?.propertyPrice?.frequency || draftData?.propertyPrice?.pricingPeriod)),
+  });
 
   const handleClose = () => {
     setShowCancelModal(true);
@@ -185,13 +234,15 @@ const Pricing = () => {
         draftId ||
         draftListingService.generateDraftId();
 
+      const savedRentalPricing = getSavedRentalPricing();
       await saveDraftData({
-        price: isSaleMode ? salePrice : price,
-        pricingPeriod: selectedPeriod,
+        price: isSaleMode ? salePrice : savedRentalPricing.price,
+        pricingPeriod: savedRentalPricing.pricingPeriod,
         securityDeposit,
         cautionFee: securityDeposit,
         serviceCharge,
         acceptRefund,
+        discountOffer: { enabled: discountEnabled, percentage: Number(discountPercent) || 0, startDate: dateOnly(discountStartDate), endDate: dateOnly(discountEndDate) },
         currentStep: 7,
         draftId: finalDraftId,
       });
@@ -218,17 +269,19 @@ const Pricing = () => {
       draftId ||
       draftListingService.generateDraftId();
 
-    // OPTIMIZATION: Trigger save in background and navigate immediately
+    const savedRentalPricing = getSavedRentalPricing();
+    // Existing listing edits wait for the local draft write before navigating.
     await saveDraftData({
-      price: isSaleMode ? salePrice : (isSaleMode ? salePrice : price),
-      pricingPeriod: selectedPeriod,
+      price: isSaleMode ? salePrice : savedRentalPricing.price,
+      pricingPeriod: savedRentalPricing.pricingPeriod,
       securityDeposit,
       cautionFee: securityDeposit,
       serviceCharge,
       acceptRefund,
+      discountOffer: { enabled: discountEnabled, percentage: Number(discountPercent) || 0, startDate: dateOnly(discountStartDate), endDate: dateOnly(discountEndDate) },
       currentStep: 7,
       draftId: finalDraftId,
-    }, { background: true });
+    }, { background: !draftData?.isEditing });
 
     router.replace({
       pathname: "/create-listing/photos",
@@ -259,6 +312,18 @@ const Pricing = () => {
       return;
     }
 
+    if (!isSaleMode && discountEnabled) {
+      const percent = Number(discountPercent);
+      if (!Number.isInteger(percent) || percent < 1 || percent > 90) {
+        toastService.showError("Choose a discount between 1% and 90%.");
+        return;
+      }
+      if (!validDiscountDates(discountStartDate, discountEndDate)) {
+        toastService.showError("Choose a valid promo start and end date.");
+        return;
+      }
+    }
+
     const finalDraftId =
       (draftData && draftData.draftId) ||
       draftId ||
@@ -272,9 +337,10 @@ const Pricing = () => {
       cautionFee: securityDeposit,
       serviceCharge,
       acceptRefund,
+      discountOffer: { enabled: discountEnabled, percentage: Number(discountPercent) || 0, startDate: dateOnly(discountStartDate), endDate: dateOnly(discountEndDate) },
       currentStep: 7,
       draftId: finalDraftId,
-    }, { background: true });
+    }, { background: !draftData?.isEditing });
 
     router.push({
       pathname: "/create-listing/availability",
@@ -289,8 +355,7 @@ const Pricing = () => {
   const isValid =
     isSaleMode
       ? Number(salePrice.replace(/,/g, "")) > 0
-      : Number(price.replace(/,/g, "")) > 0 && selectedPeriod.length > 0 && typeof acceptRefund === "boolean";
-
+      : Number(price.replace(/,/g, "")) > 0 && selectedPeriod.length > 0 && typeof acceptRefund === "boolean" && (!discountEnabled || (Number(discountPercent) >= 1 && Number(discountPercent) <= 90 && validDiscountDates(discountStartDate, discountEndDate)));
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Header */}
@@ -413,6 +478,59 @@ const Pricing = () => {
                   keyboardType="number-pad"
                 />
               </View>
+            </View>
+
+            <View style={styles.discountCard}>
+              <Pressable
+                style={styles.discountToggleRow}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: discountEnabled }}
+                onPress={() => {
+                  const enabled = !discountEnabled;
+                  updatePricing({ discountOffer: { enabled, percentage: Number(discountPercent) || 0, startDate: dateOnly(discountStartDate), endDate: dateOnly(discountEndDate) } });
+                }}
+              >
+                <View style={styles.discountCopy}>
+                  <Text style={styles.discountTitle}>Offer a limited-time discount</Text>
+                  <Text style={styles.discountHint}>Set a promo rate and the dates it applies.</Text>
+                </View>
+                <View style={[styles.switchTrack, discountEnabled && styles.switchTrackOn]}>
+                  <View style={[styles.switchThumb, discountEnabled && styles.switchThumbOn]} />
+                </View>
+              </Pressable>
+              {discountEnabled && (
+                <View style={styles.discountFields}>
+                  <Text style={styles.inputLabel}>Discount percentage</Text>
+                  <View style={styles.discountPercentRow}>
+                    <TextInput
+                      style={styles.discountPercentInput}
+                      value={discountPercent}
+                      onChangeText={(value) => updatePricing({ discountOffer: { enabled: true, percentage: value.replace(/[^0-9]/g, "").slice(0, 2), startDate: dateOnly(discountStartDate), endDate: dateOnly(discountEndDate) } })}
+                      placeholder="10"
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      accessibilityLabel="Discount percentage"
+                    />
+                    <Text style={styles.percentMark}>% off</Text>
+                  </View>
+                  <Text style={styles.inputLabel}>Promo period</Text>
+                  <View style={styles.discountDatesRow}>
+                    <Pressable style={styles.discountDateButton} onPress={() => setDiscountDatePicker("start")}>
+                      <Text style={styles.discountDateLabel}>Starts</Text>
+                      <Text style={styles.discountDateValue}>{discountStartDate ? discountStartDate.toLocaleDateString() : "Choose date"}</Text>
+                    </Pressable>
+                    <Pressable style={styles.discountDateButton} onPress={() => setDiscountDatePicker("end")}>
+                      <Text style={styles.discountDateLabel}>Ends</Text>
+                      <Text style={styles.discountDateValue}>{discountEndDate ? discountEndDate.toLocaleDateString() : "Choose date"}</Text>
+                    </Pressable>
+                  </View>
+                  {Number(discountPercent) > 0 && Number(price) > 0 && (
+                    <Text style={styles.discountPreview}>
+                      Promo price: ₦{formatNaira(Number(price) * (1 - Number(discountPercent) / 100))} per {selectedPeriod || "period"}
+                    </Text>
+                  )}
+                </View>
+              )}
             </View>
 
             {/* Accept Cancellation/Refund Policy */}
@@ -611,6 +729,26 @@ const Pricing = () => {
         onClose={handleCancelDismiss}
       />
 
+      <UnifiedDatePicker
+        visible={!!discountDatePicker}
+        value={discountDatePicker === "start" ? discountStartDate : discountEndDate}
+        minimumDate={discountDatePicker === "end" ? (discountStartDate || new Date()) : new Date()}
+        title={discountDatePicker === "start" ? "Promo starts" : "Promo ends"}
+        onChange={(date) => {
+          const next = new Date(date);
+          if (discountDatePicker === "start") {
+            setDiscountStartDate(next);
+            const updates = { enabled: true, percentage: Number(discountPercent) || 0, startDate: dateOnly(next), endDate: dateOnly(discountEndDate) };
+            saveDraftData({ discountOffer: updates, currentStep: 7 });
+          } else {
+            setDiscountEndDate(next);
+            const updates = { enabled: true, percentage: Number(discountPercent) || 0, startDate: dateOnly(discountStartDate), endDate: dateOnly(next) };
+            saveDraftData({ discountOffer: updates, currentStep: 7 });
+          }
+        }}
+        onClose={() => setDiscountDatePicker(null)}
+      />
+
       {/* Toast Notification */}
       <ToastNotification
         visible={toastVisible}
@@ -707,6 +845,24 @@ const styles = StyleSheet.create({
   inputGroup: {
     gap: 10,
   },
+  discountCard: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 16, padding: 16, backgroundColor: "#FFFFFF", gap: 16 },
+  discountToggleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  discountCopy: { flex: 1, gap: 4 },
+  discountTitle: { color: "#010135", fontSize: 15, fontWeight: "700" },
+  discountHint: { color: "#64748B", fontSize: 12, lineHeight: 18 },
+  switchTrack: { width: 48, height: 28, borderRadius: 16, backgroundColor: "#CBD5E1", padding: 3, justifyContent: "center" },
+  switchTrackOn: { backgroundColor: "#010135", alignItems: "flex-end" },
+  switchThumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: "#FFFFFF" },
+  switchThumbOn: { alignSelf: "flex-end" },
+  discountFields: { gap: 10 },
+  discountPercentRow: { height: 48, borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 10, flexDirection: "row", alignItems: "center", paddingHorizontal: 12 },
+  discountPercentInput: { flex: 1, fontSize: 18, color: "#010135", paddingVertical: 8 },
+  percentMark: { fontSize: 15, fontWeight: "700", color: "#475569" },
+  discountDatesRow: { flexDirection: "row", gap: 10 },
+  discountDateButton: { flex: 1, minHeight: 58, justifyContent: "center", gap: 4, borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  discountDateLabel: { fontSize: 11, color: "#64748B" },
+  discountDateValue: { fontSize: 13, fontWeight: "600", color: "#010135" },
+  discountPreview: { color: "#047857", fontSize: 13, fontWeight: "700" },
   inputLabel: {
     fontSize: 14,
     fontWeight: "500",

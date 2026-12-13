@@ -67,7 +67,7 @@ assert.ok(!/console\.log\([^)]*Token read back from storage:",\s*storedToken\)/.
 const appConfig = read("src/config/appConfig.js");
 assert.ok(!appConfig.includes("const IS_PRODUCTION = false"), "IS_PRODUCTION must not be hardcoded to false");
 
-// 4. Validate legacy FileSystem imports where the screens use the async API, and Didit SDK invocation
+// 4. Validate legacy FileSystem imports where the screens use the async API
 for (const file of [
   "src/screens/booking/BookingConfirmationScreen.jsx",
   "src/screens/payment/TransactionDetailScreen.jsx",
@@ -77,7 +77,7 @@ for (const file of [
 }
 
 const kycScreen = read("src/screens/profile/KYCVerificationScreen.jsx");
-assert.ok(kycScreen.includes("diditSdk?.startVerification"), "KYCVerificationScreen must invoke @didit-protocol/sdk-react-native startVerification");
+assert.ok(!kycScreen.includes("@didit-protocol/sdk-react-native"), "Didit native SDK was removed; KYC must not import it");
 assert.ok(!kycScreen.includes("isUrlApproved"), "KYCVerificationScreen must not trust unsigned URL status params");
 
 // 5. Validate SafeAreaView migration for Android edge-to-edge

@@ -115,7 +115,6 @@
       "expo-video",
       "expo-asset",
       "expo-web-browser",
-      "@didit-protocol/sdk-react-native",
       "./plugins/withManifestReplace.js",
       "expo-image",
       "expo-sharing",

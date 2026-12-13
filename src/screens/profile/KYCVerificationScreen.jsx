@@ -363,7 +363,6 @@ const KYCVerificationScreen = () => {
 
   const launchDiditSession = async (response) => {
     const sessionUrl = response?.url || response?.session_url;
-    const sessionToken = response?.session_token || response?.sessionToken;
     const sessionId = response?.sessionId || response?.session_id;
 
     if (!sessionUrl) {
@@ -382,35 +381,7 @@ const KYCVerificationScreen = () => {
         window.location.href = sessionUrl;
       }
     } else {
-      // Try to open with native Didit SDK first if sessionToken exists
-      if (sessionToken) {
-        try {
-          const diditSdk = require("@didit-protocol/sdk-react-native");
-          const startVerificationFn =
-            diditSdk?.startVerification || diditSdk?.DiditSdk?.startVerification;
-          if (typeof startVerificationFn === "function") {
-            console.log("[KYC] Launching Didit SDK verification...");
-            const sdkResult = await startVerificationFn(sessionToken);
-            if (sdkResult?.type === "completed") {
-              await finalizeSession(
-                sdkResult.session?.sessionId || sessionId,
-                "Identity verified successfully!"
-              );
-            } else if (sdkResult?.type === "failed") {
-              showToast(
-                sdkResult.error?.message || "Verification failed. Please try again.",
-                TOAST_TYPE.ERROR
-              );
-            } else if (sdkResult?.type === "cancelled") {
-              showToast("Verification was cancelled.", TOAST_TYPE.WARNING);
-            }
-            return { sessionId, sessionUrl, handledNatively: true };
-          }
-        } catch (sdkError) {
-          console.warn("[KYC] DiditSdk unavailable, falling back to default browser:", sdkError);
-        }
-      }
-
+      // Didit's native SDK was removed (app size, React Native 0.88 crash); hosted flow opens in the browser.
       // Fallback: Open in default system browser (Chrome/Safari) to ensure full WebRTC camera access
       console.log("[KYC] Opening session URL in system default browser for WebRTC camera support");
       await Linking.openURL(sessionUrl);

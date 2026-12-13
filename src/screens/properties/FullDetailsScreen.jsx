@@ -1043,7 +1043,7 @@ const FullDetailsScreen = () => {
           ))}
           {propertyData.additionalRules.map((rule, index) => (
             <View key={`additional-${index}`} style={styles.regulationRow}>
-              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5 }} />
+              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5, marginTop: 6 }} />
               <Text selectable style={styles.regulationText}>{rule}</Text>
             </View>
           ))}
@@ -1945,13 +1945,16 @@ const styles = StyleSheet.create({
   },
   regulationRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 12,
+    paddingRight: 4,
   },
   regulationText: {
     fontSize: 12,
+    lineHeight: 18,
     color: "#292929",
     flex: 1,
+    flexShrink: 1,
   },
   landmarkSection: {
     paddingHorizontal: 16,
@@ -1959,18 +1962,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#F5F5F5",
   },
+  // Icon in front of each landmark; long names wrap beside it, not under it
   landmarkContainer: {
-    gap: 12,
+    gap: 10,
   },
   landmarkRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+    alignItems: "flex-start",
+    gap: 8,
   },
   landmarkText: {
-    fontSize: 12,
-    color: "#292929",
     flex: 1,
+    flexShrink: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#444",
   },
   hostSection: {
     paddingHorizontal: 20,

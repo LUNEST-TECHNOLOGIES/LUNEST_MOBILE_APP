@@ -1,4 +1,4 @@
-import { Bed, Droplets, Heart, LayoutGrid, MapPin, PlayCircle } from "lucide-react-native";
+import { BadgePercent, Bed, Droplets, Heart, LayoutGrid, MapPin, PlayCircle } from "lucide-react-native";
 import Image from "./ListingImage";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -316,7 +316,6 @@ const PropertyListingCard = ({
         </View>
 
         {/* Verified Badge - styled like carousel cards */}
-        {activeDiscount && <View style={styles.promoBadge}><Text style={styles.promoBadgeText}>{activeDiscount.percentage}% OFF</Text></View>}
         {isVerified && (
           <View style={styles.verifiedBadgeContainer}>
             <View style={styles.verifiedContent}>
@@ -335,6 +334,13 @@ const PropertyListingCard = ({
             strokeWidth={2}
           />
         </Pressable>
+        {activeDiscount && (
+          // Bottom-right of the photo, clear of the Verified tag and heart
+          <View pointerEvents="none" style={styles.promoBadge}>
+            <BadgePercent size={13} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.promoBadgeText}>{activeDiscount.percentage}% OFF</Text>
+          </View>
+        )}
       </View>
 
       {/* Property Details */}
@@ -540,6 +546,7 @@ const styles = StyleSheet.create({
   location: {
     fontSize: 14,
     color: "#656565",
+    flexShrink: 1,
   },
   priceRow: {
     flexDirection: "row",
@@ -552,7 +559,7 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: 4,
   },
-  promoBadge: { position: "absolute", top: 12, left: 12, zIndex: 3, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  promoBadge: { position: "absolute", right: 12, bottom: 12, zIndex: 3, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
   promoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
   originalPrice: { color: "#64748B", textDecorationLine: "line-through", fontSize: 12 },
   price: {

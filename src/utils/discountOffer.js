@@ -16,3 +16,24 @@ export const formatOfferEndDate = (offer) => {
   if (!end || Number.isNaN(end.getTime())) return "";
   return end.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
 };
+
+// Short form for the crossed-out pre-promo price, e.g. ₦1.60M, ₦850K, ₦4.50B.
+export const formatStrikePrice = (amount) => {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n >= 1e9) return `₦${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `₦${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e5) return `₦${Math.round(n / 1e3)}K`;
+  if (n >= 1e3) return `₦${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
+  return `₦${Math.round(n).toLocaleString("en-NG")}`;
+};
+
+// Font size for the promo price so the whole line (price, old price, period) fits on one row.
+export const promoPriceFontSize = (text) => {
+  const len = String(text || "").length;
+  if (len <= 8) return 22;
+  if (len <= 10) return 20;
+  if (len <= 12) return 18;
+  if (len <= 14) return 16;
+  return 14;
+};

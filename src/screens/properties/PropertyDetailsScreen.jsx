@@ -80,7 +80,7 @@ import StarIcon from "../../assets/icons/star.svg";
 import ArrowLeftIcon from "../../assets/icons/arrow-left.svg";
 import { formatAdditionalRules, formatHouseRules } from "../../utils/houseRules";
 import CircleInfo2Icon from "../../assets/icons/circle-info2.svg";
-import { getActiveDiscount, formatOfferEndDate } from "../../utils/discountOffer";
+import { getActiveDiscount, formatOfferEndDate, formatStrikePrice, promoPriceFontSize } from "../../utils/discountOffer";
 
 const getResponsivePriceFontSize = (amount) => {
   if (amount >= 1_000_000_000) return 16;
@@ -778,6 +778,9 @@ const PropertyDetailsScreen = () => {
       price: formatCurrency(priceAmount),
       priceAmount,
       originalPrice: formatCurrency(originalPriceAmount),
+      originalPriceAmount,
+      // Whole naira for the promo line so it never needs truncating
+      promoPriceText: `₦${Math.round(priceAmount).toLocaleString("en-NG")}`,
       discountOffer: activeDiscount,
       discountEndDate: formatOfferEndDate(listing.discountOffer),
       priceType: `per ${listing.pricingPeriod || "night"}`,
@@ -1594,7 +1597,7 @@ const PropertyDetailsScreen = () => {
             ))}
           {propertyData.additionalRules.map((rule, index) => (
             <View key={`additional-${index}`} style={styles.regulationRow}>
-              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5 }} />
+              <Ionicons name="ellipse" size={6} color="#010135" style={{ marginHorizontal: 5, marginTop: 7 }} />
               <Text selectable style={styles.regulationText}>{rule}</Text>
             </View>
           ))}
@@ -1993,22 +1996,22 @@ const PropertyDetailsScreen = () => {
             {/* Title, Share, and Report */}
             <View style={styles.titleRow}>
               <Text style={styles.title}>{propertyData.title}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
                 <TouchableOpacity
                   onPress={handleReportListing}
-                  style={styles.headerIconButton}
+                  hitSlop={6}
                   accessibilityRole="button"
                   accessibilityLabel="Report listing or copyright issue"
                 >
-                  <Ionicons name="flag-outline" size={20} color="#64748B" />
+                  <View style={styles.headerIconButton}><Ionicons name="flag-outline" size={20} color="#64748B" /></View>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleShare}
-                  style={styles.headerIconButton}
+                  hitSlop={6}
                   accessibilityRole="button"
                   accessibilityLabel="Share listing"
                 >
-                  <Share2 size={22} color="#000" strokeWidth={1.5} />
+                  <View style={styles.headerIconButton}><Share2 size={22} color="#000" strokeWidth={1.5} /></View>
                 </TouchableOpacity>
               </View>
             </View>
@@ -2075,11 +2078,19 @@ const PropertyDetailsScreen = () => {
             {/* Price Section */}
             <View style={styles.priceSection}>
               <View style={styles.priceRow}>
-                <View style={styles.priceAmountGroup}>
-                  {propertyData.discountOffer && <Text style={[styles.originalPrice, propertyData.priceAmount >= 100000000 && styles.largeOriginalPrice]} numberOfLines={1}>{propertyData.originalPrice}</Text>}
-                  <Text style={[styles.price, { fontSize: getResponsivePriceFontSize(propertyData.priceAmount) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{propertyData.price}</Text>
-                  <Text style={styles.priceType}>/ {propertyData.priceType}</Text>
-                </View>
+                {propertyData.discountOffer ? (
+                  // Promo: new price first (sized to fit), then the old price short (₦1.60M), then the period — one unbroken line
+                  <View style={[styles.priceAmountGroup, styles.noShrink]}>
+                    <Text style={[styles.price, styles.noShrink, { fontSize: promoPriceFontSize(propertyData.promoPriceText) }]} numberOfLines={1}>{propertyData.promoPriceText}</Text>
+                    <Text style={[styles.originalPrice, styles.noShrink]} numberOfLines={1}>{formatStrikePrice(propertyData.originalPriceAmount)}</Text>
+                    <Text style={[styles.priceType, styles.noShrink]} numberOfLines={1}>/{String(propertyData.priceType || "").replace(/^per\s+/i, "")}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.priceAmountGroup}>
+                    <Text style={[styles.price, { fontSize: getResponsivePriceFontSize(propertyData.priceAmount) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{propertyData.price}</Text>
+                    <Text style={styles.priceType}>/ {propertyData.priceType}</Text>
+                  </View>
+                )}
                 <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
               </View>
               {propertyData.discountOffer && (
@@ -3058,10 +3069,14 @@ const styles = StyleSheet.create({
   },
   priceRow: {
     flexDirection: "row",
-    alignItems: "baseline",
+    flexWrap: "wrap",
+    alignItems: "center",
     justifyContent: "space-between",
+    rowGap: 6,
+    columnGap: 8,
     width: "100%",
   },
+  noShrink: { flexShrink: 0 },
   priceAmountGroup: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -3075,7 +3090,7 @@ const styles = StyleSheet.create({
   },
   promoDetailBadge: { alignSelf: "flex-start", maxWidth: "100%", backgroundColor: "#FFF1F2", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   promoDetailBadgeText: { color: "#BE123C", fontSize: 12, fontWeight: "700" },
-  originalPrice: { color: "#64748B", fontSize: 14, textDecorationLine: "line-through", flexShrink: 1 },
+  originalPrice: { color: "#64748B", fontSize: 13, textDecorationLine: "line-through", flexShrink: 1 },
   largeOriginalPrice: { fontSize: 10 },
   priceType: {
     fontSize: 14,
@@ -3274,11 +3289,31 @@ const styles = StyleSheet.create({
   },
   regulationRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingRight: 4,
+  },
+  regulationText: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#292929",
+  },
+  // Icon in front of each landmark; long names wrap beside it, not under it
+  landmarkContainer: {
+    gap: 10,
+  },
+  landmarkRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: 8,
   },
   landmarkText: {
+    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
+    lineHeight: 20,
     color: "#444",
   },
   mapPreviewContainer: {

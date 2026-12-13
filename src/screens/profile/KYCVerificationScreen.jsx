@@ -23,6 +23,9 @@ import kycService from "../../services/kycService";
 import profileService from "../../services/profileService";
 import { getUserData, setUserData } from "../../services/userDataService";
 
+
+// Temporarily hidden: Didit document/biometric KYC. Kora NIN lookup is the only option.
+const DIDIT_ENABLED = false;
 const BackIcon = ({ size = 24, color = "#000000" }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
@@ -75,6 +78,7 @@ const KYCVerificationScreen = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Method tab: 'KORA' = NIN database check (Kora), 'DIDIT' = biometric scan (Didit)
+  // Didit is hidden for now; flip DIDIT_ENABLED back to true to offer it again.
   const [activeTab, setActiveTab] = useState("KORA");
   const [ninInput, setNinInput] = useState("");
   const [ninError, setNinError] = useState("");
@@ -723,10 +727,13 @@ const KYCVerificationScreen = () => {
         >
           <Text style={styles.title}>Verify Your Identity</Text>
           <Text style={styles.subtitle}>
-            Choose a verification method below. Both options are secure and accepted.
+            {DIDIT_ENABLED
+              ? "Choose a verification method below. Both options are secure and accepted."
+              : "Verify instantly with your NIN. It's secure and accepted."}
           </Text>
 
-          {/* Method Tab Selector */}
+          {/* Method Tab Selector (only when there's more than one method) */}
+          {DIDIT_ENABLED && (
           <View style={styles.tabContainer}>
             <TouchableOpacity
               id="tab-kora"
@@ -769,6 +776,7 @@ const KYCVerificationScreen = () => {
               </Text>
             </TouchableOpacity>
           </View>
+          )}
 
           {/* ── KORA TAB (FIRST / RECOMMENDED) ── */}
           {activeTab === "KORA" && (

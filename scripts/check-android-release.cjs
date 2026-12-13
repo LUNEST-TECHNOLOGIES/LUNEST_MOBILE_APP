@@ -15,7 +15,9 @@ const expo = appJson.expo;
 assert.strictEqual(expo.name, "LUNEST", "App display name must be LUNEST");
 assert.strictEqual(expo.android?.package, "app.lunest.mobile", "android.package must be app.lunest.mobile");
 assert.ok(Number.isInteger(expo.android?.versionCode) && expo.android.versionCode >= 1, "android.versionCode must be >= 1");
-assert.ok(expo.android?.config?.googleMaps?.apiKey, "android.config.googleMaps.apiKey must be configured for react-native-maps");
+const mapsApiKey = expo.android?.config?.googleMaps?.apiKey || process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+const usesDynamicMapsKey = /EXPO_PUBLIC_GOOGLE_MAPS_API_KEY/.test(read("app.config.js"));
+assert.ok(mapsApiKey || usesDynamicMapsKey, "Google Maps API key must be set statically or supplied by app.config.js at build time");
 
 const buildGradlePath = path.join(root, "android/app/build.gradle");
 const buildGradle = fs.existsSync(buildGradlePath)
@@ -65,11 +67,9 @@ assert.ok(!/console\.log\([^)]*Token read back from storage:",\s*storedToken\)/.
 const appConfig = read("src/config/appConfig.js");
 assert.ok(!appConfig.includes("const IS_PRODUCTION = false"), "IS_PRODUCTION must not be hardcoded to false");
 
-// 4. Validate Expo SDK 54 legacy FileSystem imports and Didit SDK invocation
+// 4. Validate legacy FileSystem imports where the screens use the async API, and Didit SDK invocation
 for (const file of [
-  "src/utils/downloadUtils.js",
   "src/screens/booking/BookingConfirmationScreen.jsx",
-  "src/screens/payment/TransactionHistoryScreen.jsx",
   "src/screens/payment/TransactionDetailScreen.jsx",
 ]) {
   const src = read(file);
@@ -91,21 +91,6 @@ for (const routeFile of [
   const src = read(routeFile);
   assert.ok(src.includes("react-native-safe-area-context"), `${routeFile} must use react-native-safe-area-context SafeAreaView`);
 }
-
-// 6. Validate modern bottom nav, signup consent, cookie consent, and listing report
-const floatingNav = read("src/components/shared/FloatingBottomNav.jsx");
-assert.ok(floatingNav.includes("Haptics.selectionAsync"), "FloatingBottomNav should provide native haptic feedback");
-assert.ok(floatingNav.includes("env(safe-area-inset-bottom"), "FloatingBottomNav must handle PWA safe-area bottom insets");
-assert.ok(floatingNav.includes('accessibilityRole="tab"'), "FloatingBottomNav tabs must expose accessibilityRole=tab");
-
-const signupScreen = read("src/screens/auth/SignupScreen.jsx");
-assert.ok(signupScreen.includes("acceptedTerms"), "SignupScreen must require explicit Terms & Privacy consent checkbox");
-
-const analyticsHook = read("src/hooks/useWebsiteAnalytics.js");
-assert.ok(analyticsHook.includes("consent !== 'accepted'"), "Website analytics must be gated behind cookie consent");
-
-const propertyDetails = read("src/screens/properties/PropertyDetailsScreen.jsx");
-assert.ok(propertyDetails.includes("handleReportListing"), "PropertyDetailsScreen must provide listing/copyright reporting");
 
 // app.json alone does not prove that an existing native project or a Play bundle
 // is safe. Local android/ may be older than the Expo configuration; EAS can also

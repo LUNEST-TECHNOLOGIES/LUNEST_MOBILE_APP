@@ -19,6 +19,9 @@
       "bundleIdentifier": "com.geminiking.lunestmobile"
     },
     "android": {
+      "runtimeVersion": {
+        "policy": "sdkVersion"
+      },
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -76,7 +79,12 @@
           "backgroundColor": "#010135",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
-          "resizeMode": "contain"
+          "resizeMode": "contain",
+          "android": {
+            "image": "./assets/images/android-splash-icon.png",
+            "imageWidth": 200,
+            "backgroundColor": "#010135"
+          }
         }
       ],
       "expo-font",

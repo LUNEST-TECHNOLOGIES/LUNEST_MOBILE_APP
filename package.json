@@ -15,7 +15,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "postinstall": "node scripts/patch-css-interop-metro.cjs",
+    "postinstall": "node scripts/patch-css-interop-metro.cjs && node scripts/patch-didit-rn88.cjs",
     "update:production": "eas update --channel production --environment production --non-interactive --message",
     "update:preview": "eas update --channel preview --environment preview --non-interactive --message"
   },

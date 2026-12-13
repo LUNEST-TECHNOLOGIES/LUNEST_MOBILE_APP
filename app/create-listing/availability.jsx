@@ -8,7 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   X
 } from "lucide-react-native";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -174,7 +174,22 @@ const Availability = () => {
     }
   }, [draftData, initialLoadDone]);
 
+  // Keep the rules box in step with the saved draft (e.g. a newer copy from the
+  // server) until the host starts typing; their edits always win.
+  const rulesTouched = useRef(false);
+  const savedAdditionalRules = draftData?.additionalRules;
+  const savedRuleSource = draftData?.houseRules || draftData?.regulations;
+  useEffect(() => {
+    if (rulesTouched.current || savedAdditionalRules === undefined) return;
+    const savedAdditional = String(savedAdditionalRules || "");
+    const { custom } = toHouseRuleSelection(savedRuleSource);
+    const existingLines = formatAdditionalRules(savedAdditional).map((line) => line.toLowerCase());
+    const missingCustom = custom.filter((rule) => !existingLines.includes(rule.toLowerCase()));
+    setAdditionalRules([savedAdditional.trim(), ...missingCustom.map((rule) => `• ${rule}`)].filter(Boolean).join("\n"));
+  }, [savedAdditionalRules, savedRuleSource]);
+
   const updateAdditionalRules = (text) => {
+    rulesTouched.current = true;
     setAdditionalRules(text);
     saveDraftData({ additionalRules: text, currentStep: 8 }, { background: true });
   };
@@ -533,7 +548,7 @@ const Availability = () => {
               placeholderTextColor="#999"
               multiline
               scrollEnabled={false}
-              maxLength={1000}
+              maxLength={8000}
               value={additionalRules}
               onChangeText={updateAdditionalRules}
             />

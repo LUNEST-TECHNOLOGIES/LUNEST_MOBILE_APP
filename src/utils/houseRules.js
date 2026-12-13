@@ -10,7 +10,8 @@ export const HOUSE_RULES = [
   { id: "recycling", label: "Recycling Required" },
 ];
 
-const MAX_RULE_LENGTH = 200;
+// Long pasted rules are kept whole (a single line can be a full paragraph).
+const MAX_RULE_LENGTH = 2000;
 
 const keyOf = (value) => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
 

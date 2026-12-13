@@ -46,6 +46,13 @@ import locationService from "../../services/locationService";
 import { HostDashboardSkeleton } from "../../components/skeletons";
 import useFloatingButtonBottom from "../../hooks/useFloatingButtonBottom";
 import ListingApprovedModal from "../../components/host/ListingApprovedModal";
+import apiClient from "../../services/apiClient";
+
+// Tell the server the host has seen the approval celebration (shown once).
+const ackApprovalNotice = (listingId) => {
+  if (!listingId) return;
+  apiClient.post(`/v1/listings/${listingId}/approval-notice/seen`, {}, { silent: true }).catch(() => {});
+};
 
 const HostDashboardScreen = () => {
   const fabBottom = useFloatingButtonBottom();
@@ -162,7 +169,9 @@ const HostDashboardScreen = () => {
           const storageKey = `lunest_listing_status_snapshot_${hostId}`;
           const previousRaw = await AsyncStorage.getItem(storageKey);
           const previous = previousRaw ? JSON.parse(previousRaw) : null;
-          const approved = currentListings.find((listing) => {
+          // Server flag (set when an admin approves) wins; the status snapshot is a fallback.
+          const flagged = currentListings.find((listing) => listing.approvalNoticePending === true);
+          const approved = flagged || currentListings.find((listing) => {
             const id = String(listing._id || listing.id || "");
             const normalizeStatus = (status) => String(status || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
             const before = normalizeStatus(previous?.[id]);
@@ -512,9 +521,13 @@ const HostDashboardScreen = () => {
       <ListingApprovedModal
         visible={!!approvedListingNotice}
         propertyName={approvedListingNotice?.name}
-        onClose={() => setApprovedListingNotice(null)}
+        onClose={() => {
+          ackApprovalNotice(approvedListingNotice?.id);
+          setApprovedListingNotice(null);
+        }}
         onViewLiveListing={() => {
           const listingId = approvedListingNotice?.id;
+          ackApprovalNotice(listingId);
           setApprovedListingNotice(null);
           if (listingId) router.push({ pathname: "/listing-preview", params: { listingId } });
         }}

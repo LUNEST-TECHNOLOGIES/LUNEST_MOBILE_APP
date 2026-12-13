@@ -262,6 +262,14 @@ class DraftListingService {
           price,
           frequency: `per ${period}`,
         },
+        ...(draftData.discountOffer && typeof draftData.discountOffer === "object"
+          ? { discountOffer: {
+              enabled: draftData.discountOffer.enabled === true,
+              percentage: Number(draftData.discountOffer.percentage) || 0,
+              startDate: draftData.discountOffer.startDate || null,
+              endDate: draftData.discountOffer.endDate || null,
+            } }
+          : {}),
       }));
       if (pendingSyncs.get(draftData.draftId) === draftData) pendingSyncs.delete(draftData.draftId);
       activeSyncs.set(syncKey, sync);

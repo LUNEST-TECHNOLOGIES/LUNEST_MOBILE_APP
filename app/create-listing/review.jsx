@@ -707,7 +707,20 @@ const Review = () => {
         propertyImages: propertyImages, // Use uploaded image URLs instead of local photos
         propertyVideos: propertyVideos || [],
         price: parsePrice(mergedData.price),
-        pricingPeriod: mergedData.pricingPeriod || "night",
+        pricingPeriod:
+          mergedData.pricingPeriod ||
+          String(mergedData.propertyPrice?.frequency || "").replace(/^per\s+/i, "") ||
+          "night",
+        // Promo set on the pricing step (kept off when disabled)
+        discountOffer:
+          mergedData.discountOffer && typeof mergedData.discountOffer === "object"
+            ? {
+                enabled: mergedData.discountOffer.enabled === true,
+                percentage: Number(mergedData.discountOffer.percentage) || 0,
+                startDate: mergedData.discountOffer.startDate || null,
+                endDate: mergedData.discountOffer.endDate || null,
+              }
+            : { enabled: false, percentage: 0, startDate: null, endDate: null },
         securityDeposit: parsePrice(mergedData.securityDeposit ?? mergedData.cautionFee),
         cautionFee: parsePrice(mergedData.securityDeposit ?? mergedData.cautionFee),
         ...buildLocationFields(mergedData),

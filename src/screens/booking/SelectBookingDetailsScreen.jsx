@@ -289,6 +289,7 @@ const SelectBookingDetailsScreen = () => {
           notes: notes,
           pricingPeriod: pricingPeriod,
           hostId: activeHostId,
+          regulations: params.regulations || "[]",
         },
       });
     }

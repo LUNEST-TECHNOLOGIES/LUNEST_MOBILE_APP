@@ -1,4 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { formatOfferEndDate, getActiveDiscount } from "../src/utils/discountOffer";
+import { periodWord } from "../src/utils/pricePeriod";
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -202,7 +204,8 @@ const ListingPreview = () => {
               location: displayLocation,
               price: listing.price || listing.propertyPrice?.price || 0,
               priceLabel: "₦",
-              period: listing.pricingPeriod || "Night",
+              period: listing.pricingPeriod || String(listing.propertyPrice?.frequency || "").replace(/^per\s+/i, "") || "Night",
+              discountOffer: listing.discountOffer || null,
               available: listing.available !== false,
               description: listing.description || "",
               bedrooms: listing.bedrooms || 0,
@@ -313,6 +316,9 @@ const ListingPreview = () => {
         price: params.price ? parseInt(params.price) : 0,
         priceLabel: params.priceLabel || "₦",
         period: params.period || "Night",
+        discountOffer: (() => {
+          try { return params.discountOffer ? JSON.parse(params.discountOffer) : null; } catch { return null; }
+        })(),
         available: params.available !== "false",
         description: params.description || "",
         bedrooms: params.bedrooms ? parseInt(params.bedrooms) : 0,
@@ -500,11 +506,39 @@ const ListingPreview = () => {
           {/* Price and Availability */}
           <View style={styles.priceBlock}>
             <View style={styles.priceInfo}>
-              <Text style={styles.price}>
-                {listingData.priceLabel}
-                {listingData.price.toLocaleString()}
-              </Text>
-              <Text style={styles.priceUnit}>per {listingData.period}</Text>
+              {(() => {
+                const offer = listingData.discountOffer;
+                const active = getActiveDiscount(offer);
+                const pct = active?.percentage || 0;
+                const shown = active ? Math.round(listingData.price * (1 - pct / 100)) : listingData.price;
+                const startsLater = !active && offer?.enabled && offer?.startDate && new Date(offer.startDate) > new Date();
+                return (
+                  <>
+                    {active ? (
+                      <View style={styles.promoRow}>
+                        <View style={styles.promoBadge}>
+                          <Text style={styles.promoBadgeText}>{pct}% OFF</Text>
+                        </View>
+                        <Text style={styles.promoOriginal}>
+                          {listingData.priceLabel}{listingData.price.toLocaleString()}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <Text style={styles.price}>
+                      {listingData.priceLabel}
+                      {shown.toLocaleString()}
+                    </Text>
+                    <Text style={styles.priceUnit}>per {periodWord(listingData.period).toLowerCase()}</Text>
+                    {active ? (
+                      <Text style={styles.promoEnds}>Promo ends {formatOfferEndDate(offer)}</Text>
+                    ) : startsLater ? (
+                      <Text style={styles.promoEnds}>
+                        {offer.percentage}% promo starts {new Date(offer.startDate).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}
+                      </Text>
+                    ) : null}
+                  </>
+                );
+              })()}
             </View>
             {/* Show availability only for approved/live listings, otherwise show status */}
             {(() => {
@@ -935,6 +969,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#656565",
   },
+  promoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
+  promoBadge: { backgroundColor: "#E11D48", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  promoBadgeText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800", letterSpacing: 0.3 },
+  promoOriginal: { fontSize: 14, color: "#9CA3AF", textDecorationLine: "line-through" },
+  promoEnds: { marginTop: 4, fontSize: 12, fontWeight: "600", color: "#E11D48" },
   availabilityBadge: {
     paddingHorizontal: 12,
     paddingVertical: 8,

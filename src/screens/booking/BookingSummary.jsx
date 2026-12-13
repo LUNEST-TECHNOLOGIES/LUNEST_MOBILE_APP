@@ -24,6 +24,8 @@ import CalendarIcon from "../../assets/icons/vuesax/outline/calendar.svg";
 import ToastNotification, { TOAST_TYPE } from "../../components/common/ToastNotification";
 import ConfirmBookingModal from "../../components/modals/ConfirmBookingModal";
 import KycRequiredModal from "../../components/modals/KycRequiredModal";
+import toastService from "../../services/toastService";
+import { formatHouseRules } from "../../utils/houseRules";
 import PaymentMethodModal from "../../components/modals/PaymentMethodModal";
 import authService from "../../services/authService";
 import bookingService from "../../services/bookingService";
@@ -46,6 +48,17 @@ const BookingSummary = () => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showKycModal, setShowKycModal] = useState(false);
   const [showCancelPolicy, setShowCancelPolicy] = useState(false);
+  // Guest must accept the house rules + tenancy agreement before paying
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [showRules, setShowRules] = useState(false);
+  const houseRuleList = (() => {
+    try {
+      const parsed = JSON.parse(params?.regulations || "[]");
+      return formatHouseRules(parsed).filter(Boolean);
+    } catch {
+      return [];
+    }
+  })();
   // Show payment modal immediately if coming from reservation Pay Now
   const [showPaymentModal, setShowPaymentModal] = useState(
     params.showPaymentModal === "true",
@@ -699,6 +712,10 @@ const BookingSummary = () => {
   };
 
   const handleProceedToPayment = async () => {
+    if (!rulesAccepted) {
+      toastService.show("Please agree to the house rules and tenancy agreement to continue.", "warning", 3500);
+      return;
+    }
     try {
       let currentUser = (await getUserData()) || (await authService.getUserData()) || {};
       let profileData = (await profileService.getProfileData()) || {};
@@ -781,6 +798,8 @@ const BookingSummary = () => {
 
       const bookingData = {
         listing: params?.listingId,
+        rulesAccepted: true,
+        rulesAcceptedAt: new Date().toISOString(),
         type: mapBookingType(bookingSummary.property.bookingType),
         guests: {
           adults: parseInt(params?.adults) || bookingSummary.property.guests.adults,
@@ -915,6 +934,8 @@ const BookingSummary = () => {
       
       const bookingData = {
         listing: params?.listingId,
+        rulesAccepted: true,
+        rulesAcceptedAt: new Date().toISOString(),
         type: mapBookingType(bookingSummary.property.bookingType),
         guests: {
           adults: parseInt(params?.adults) || bookingSummary.property.guests.adults,
@@ -1606,6 +1627,25 @@ const BookingSummary = () => {
             </View>
           </View>
 
+          {/* House rules + tenancy agreement consent (required before payment) */}
+          <View style={styles.consentBox}>
+            <Pressable
+              onPress={() => setRulesAccepted((v) => !v)}
+              style={styles.consentRow}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: rulesAccepted }}
+              accessibilityLabel="I agree to the house rules and the tenancy agreement"
+            >
+              <Ionicons name={rulesAccepted ? "checkbox" : "square-outline"} size={24} color="#010135" />
+              <Text style={styles.consentText}>
+                I have read and agree to the host's house rules and the LUNEST tenancy agreement for this stay.
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => setShowRules(true)} accessibilityRole="button">
+              <Text style={styles.consentLink}>View house rules{houseRuleList.length ? ` (${houseRuleList.length})` : ""}</Text>
+            </Pressable>
+          </View>
+
           {/* Cancellation & Refund Policy */}
           <Pressable
             style={styles.cancellationSection}
@@ -1632,6 +1672,7 @@ const BookingSummary = () => {
           <Pressable
             style={[
               styles.proceedButton,
+              !rulesAccepted && { opacity: 0.55 },
               couponApplied &&
                 couponDiscount > 0 &&
                 bookingSummary.pricing.total === 0 && {
@@ -1639,12 +1680,40 @@ const BookingSummary = () => {
                 },
             ]}
             onPress={handleProceedToPayment}
+            accessibilityState={{ disabled: !rulesAccepted }}
           >
             <Text style={styles.proceedButtonText}>
               Confirm Booking
             </Text>
           </Pressable>
         </View>
+
+        {/* House rules modal */}
+        <Modal visible={showRules} transparent animationType="slide" onRequestClose={() => setShowRules(false)}>
+          <View style={styles.policyOverlay || { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(1,1,53,0.35)" }}>
+            <Pressable style={{ flex: 1 }} onPress={() => setShowRules(false)} />
+            <View style={styles.policyContainer}>
+              <View style={styles.policyHeader}>
+                <Text style={styles.policyTitle}>House Rules</Text>
+                <Pressable onPress={() => setShowRules(false)} hitSlop={12}>
+                  <Ionicons name="close" size={24} color="#010135" />
+                </Pressable>
+              </View>
+              <ScrollView style={styles.policyContent}>
+                {houseRuleList.length ? (
+                  houseRuleList.map((rule, i) => (
+                    <Text key={i} style={styles.policyText}>• {rule}</Text>
+                  ))
+                ) : (
+                  <Text style={styles.policyText}>The host hasn't added specific rules. Standard LUNEST stay rules apply.</Text>
+                )}
+                <Text style={[styles.policyText, { marginTop: 12 }]}>
+                  These rules form part of your tenancy agreement, which you can download from your booking after payment.
+                </Text>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
 
         {/* Cancellation Policy Modal */}
         <Modal visible={showCancelPolicy} transparent animationType="slide">
@@ -1777,6 +1846,10 @@ const BookingSummary = () => {
 };
 
 const styles = StyleSheet.create({
+  consentBox: { marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#F8FAFC" },
+  consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  consentText: { flex: 1, fontSize: 14, lineHeight: 20, color: "#1E293B" },
+  consentLink: { marginTop: 8, marginLeft: 34, fontSize: 14, fontWeight: "600", color: "#010135", textDecorationLine: "underline" },
   container: {
     flex: 1,
     backgroundColor: "#fff",

@@ -23,6 +23,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markListingRemoved } from "../../lib/removedListings";
 import toastService from "../../services/toastService";
+import ReportListingSheet from "../../components/property/ReportListingSheet";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -215,6 +216,7 @@ const PropertyDetailsScreen = () => {
 
   // Toast Notification state
   const [toastVisible, setToastVisible] = useState(false);
+  const [showReportSheet, setShowReportSheet] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [toastType, setToastType] = useState(TOAST_TYPE.SUCCESS);
 
@@ -1114,33 +1116,7 @@ const PropertyDetailsScreen = () => {
     }
   };
 
-  const handleReportListing = () => {
-    const title = propertyData.title || "Listing";
-    const id = listingId || "";
-    Alert.alert(
-      "Report Listing",
-      "Report inaccurate information, safety concerns, or copyright/DMCA infringement for this listing.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Contact Support",
-          onPress: () => router.push("/support-chat"),
-        },
-        {
-          text: "Report Copyright (DMCA)",
-          onPress: () => {
-            const subject = encodeURIComponent(`DMCA / Content Report - ${title} (${id})`);
-            const body = encodeURIComponent(
-              `Listing Title: ${title}\nListing ID: ${id}\nReason for report:\n`
-            );
-            Linking.openURL(`mailto:legal@lunest.app?subject=${subject}&body=${body}`).catch(() => {
-              router.push("/support-chat");
-            });
-          },
-        },
-      ]
-    );
-  };
+  const handleReportListing = () => setShowReportSheet(true);
 
   const handleBooking = async () => {
     // Check if property is booked
@@ -2372,6 +2348,13 @@ const PropertyDetailsScreen = () => {
         </Pressable>
       </View>
 
+      <ReportListingSheet
+        visible={showReportSheet}
+        listingId={listingId}
+        listingTitle={propertyData?.title}
+        onClose={() => setShowReportSheet(false)}
+      />
+
       {/* KYC Required Modal */}
       <KycRequiredModal
         visible={showKycModal}
@@ -2900,6 +2883,15 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 8,
+  },
+  // Flag / share: a real 40x40 tap target (the style was missing, so taps barely landed)
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F1F5F9",
   },
   title: {
     fontSize: 20,

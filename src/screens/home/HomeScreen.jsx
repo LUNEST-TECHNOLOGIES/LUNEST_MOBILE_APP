@@ -464,6 +464,7 @@ const HomeScreen = () => {
             })(),
             pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
             price: listing.price || listing.propertyPrice?.price || 0,
+            discountOffer: listing.discountOffer || null,
             rating: listing.averageRating || listing.rating || null,
             bedrooms: listing.bedrooms || 0,
             bathrooms: listing.bathrooms || 0,

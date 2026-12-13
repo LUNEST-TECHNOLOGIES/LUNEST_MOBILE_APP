@@ -305,6 +305,7 @@ class DashboardService {
             id: String(listing._id || listing.id || ""),
             propertyName: listing.propertyName || listing.propertyTitle || listing.title || "your property",
             status: listing.status || "",
+            approvalNoticePending: listing.approvalNoticePending === true,
           })).filter((listing) => listing.id),
           recentActivities: this.formatRecentActivities({
             bookings,

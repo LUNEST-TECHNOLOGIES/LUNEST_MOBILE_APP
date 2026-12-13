@@ -93,6 +93,53 @@ export const downloadAndShare = async (url, filename, mimeType = "application/pd
   return shareLocalFile(result.uri, { mimeType, filename });
 };
 
+/** Save a blob on web through a temporary download link. */
+const saveBlobOnWeb = (blob, filename) => {
+  const blobUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = blobUrl;
+  anchor.download = safeFilename(filename);
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+};
+
+/**
+ * Web/PWA: open the device's own share sheet with the file (Save to Files,
+ * AirDrop, WhatsApp, Mail...). Falls back to a normal download where the
+ * browser can't share files, or refuses because the tap was too long ago.
+ * Resolves "shared", "cancelled" or "downloaded".
+ */
+export const shareBlobOnWeb = async (blob, filename, mimeType = blob?.type || "application/pdf") => {
+  const name = safeFilename(filename);
+  try {
+    const file = new File([blob], name, { type: mimeType });
+    if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+      return "shared";
+    }
+  } catch (error) {
+    if (error?.name === "AbortError") return "cancelled";
+    // NotAllowedError and friends: fall through to a plain download
+  }
+  saveBlobOnWeb(blob, name);
+  return "downloaded";
+};
+
+/** Web/PWA: fetch a file and hand it to the share sheet (or download it). */
+export const fetchAndShareOnWeb = async (url, filename, mimeType = "application/pdf", headers) => {
+  const response = await fetch(url, headers ? { headers } : undefined);
+  if (!response.ok) {
+    throw new Error(
+      response.status === 404
+        ? "This document isn't available yet. Please try again shortly."
+        : `Download failed (error ${response.status}). Please try again.`
+    );
+  }
+  return shareBlobOnWeb(await response.blob(), filename, mimeType);
+};
+
 /** Print HTML in a hidden iframe on web, so the browser can save it as a PDF. */
 export const printHtmlOnWeb = (html, title = "LUNEST") =>
   new Promise((resolve, reject) => {

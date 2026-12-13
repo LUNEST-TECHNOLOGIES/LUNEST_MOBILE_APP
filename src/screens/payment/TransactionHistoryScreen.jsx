@@ -4,7 +4,7 @@
  * Status types: CONFIRMED, PENDING, FAILED
  */
 import { Ionicons } from "@expo/vector-icons";
-import { downloadAndShare } from "../../utils/shareFile";
+import { downloadAndShare, shareBlobOnWeb } from "../../utils/shareFile";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -679,16 +679,8 @@ const TransactionHistoryScreen = () => {
         }
 
         const blob = await response.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = blobUrl;
-        anchor.download = fileName;
-        document.body.appendChild(anchor);
-        anchor.click();
-        document.body.removeChild(anchor);
-        URL.revokeObjectURL(blobUrl);
-
-        Alert.alert("Success", "Statement downloaded successfully.");
+        // Device share sheet (Save to Files, AirDrop, WhatsApp...) or a normal download
+        await shareBlobOnWeb(blob, fileName, mimeType);
       } else {
         // Native (iOS/Android): download (checking the HTTP status), then share.
         await downloadAndShare(url, fileName, mimeType, {

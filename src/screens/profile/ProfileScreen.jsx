@@ -356,19 +356,6 @@ const ProfileScreen = ({ isHostMode: isHostModeProp = false }) => {
         WebBrowser.openBrowserAsync("https://www.lunest.app/terms-of-use");
       },
     },
-    ...(Platform.OS === "web"
-      ? [
-          {
-            id: "cookie-preferences",
-            icon: "privacy",
-            title: "Cookie Preferences",
-            onPress: () => {
-              const { setWebCookieConsent } = require("../../hooks/useWebsiteAnalytics");
-              setWebCookieConsent(null);
-            },
-          },
-        ]
-      : []),
     {
       id: "logout",
       icon: "logout",

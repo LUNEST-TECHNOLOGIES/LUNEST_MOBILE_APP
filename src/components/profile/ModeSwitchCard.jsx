@@ -1,4 +1,9 @@
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
 import {
+  Animated,
+  Easing,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -8,12 +13,12 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 /**
- * Arrow Right Icon
+ * Swap Icon (two arrows passing each other)
  */
-const ArrowRightIcon = ({ size = 16, color = '#FFFFFF' }) => (
+const SwapIcon = ({ size = 16, color = '#FFFFFF' }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
-      d="M5 12H19M19 12L12 5M19 12L12 19"
+      d="M7 4L3 8M3 8L7 12M3 8H17M17 20L21 16M21 16L17 12M21 16H7"
       stroke={color}
       strokeWidth={2}
       strokeLinecap="round"
@@ -69,6 +74,26 @@ const ModeSwitchCard = ({ isHostMode, onSwitch, disabled }) => {
   const isTablet = width >= 768;
   const containerWidth = isTablet ? Math.min(width - 48, 720) : Math.min(width - 40, 400);
 
+  // A slight "switch" motion: the button dips a touch and the swap icon turns half a circle
+  const [press] = useState(() => new Animated.Value(0));
+  const [turn] = useState(() => new Animated.Value(0));
+  const useNative = Platform.OS !== 'web';
+  const pressTo = (toValue) =>
+    Animated.spring(press, { toValue, useNativeDriver: useNative, speed: 40, bounciness: 6 }).start();
+  const handlePress = () => {
+    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+    turn.setValue(0);
+    Animated.timing(turn, {
+      toValue: 1,
+      duration: 360,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: useNative,
+    }).start();
+    onSwitch?.();
+  };
+  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] });
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
+
   return (
     <View style={[styles.container, { width: containerWidth }]}>
       {/* Premium Gradient-like Background Effect */}
@@ -94,23 +119,28 @@ const ModeSwitchCard = ({ isHostMode, onSwitch, disabled }) => {
       </View>
 
       {/* Switch Button */}
-      <TouchableOpacity
-        style={[
-          styles.switchButton,
-          isHostMode ? styles.hostButton : styles.guestButton,
-          disabled && { opacity: 0.5 },
-        ]}
-        onPress={onSwitch}
-        activeOpacity={0.8}
-        disabled={disabled}
-      >
-        <Text style={styles.switchButtonText}>
-          {isHostMode ? 'Switch to Guest Mode' : 'Switch to Host Mode'}
-        </Text>
-        <View style={styles.arrowContainer}>
-          <ArrowRightIcon size={16} color="#FFFFFF" />
-        </View>
-      </TouchableOpacity>
+      <Animated.View style={{ transform: [{ scale }], zIndex: 1 }}>
+        <TouchableOpacity
+          style={[
+            styles.switchButton,
+            isHostMode ? styles.hostButton : styles.guestButton,
+            disabled && { opacity: 0.5 },
+          ]}
+          onPress={handlePress}
+          onPressIn={() => pressTo(1)}
+          onPressOut={() => pressTo(0)}
+          activeOpacity={0.9}
+          disabled={disabled}
+          accessibilityRole="button"
+        >
+          <Text style={styles.switchButtonText}>
+            {isHostMode ? 'Switch to Guest Mode' : 'Switch to Host Mode'}
+          </Text>
+          <Animated.View style={[styles.arrowContainer, { transform: [{ rotate }] }]}>
+            <SwapIcon size={15} color="#FFFFFF" />
+          </Animated.View>
+        </TouchableOpacity>
+      </Animated.View>
 
       {/* Decorative premium elements */}
       <View style={styles.decorativeCircle1} />

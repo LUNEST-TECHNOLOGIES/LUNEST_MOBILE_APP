@@ -100,14 +100,15 @@ const PropertyListingCard = ({
   }, []);
 
   // Format pricing period for display
+  // Accepts "year", "per year", "yearly", "annually", "Monthly", "per night"...
   const formatPricingPeriod = (period) => {
-    const periodMap = {
-      night: "Night",
-      week: "Week",
-      month: "Month",
-      year: "Year",
-    };
-    return periodMap[period?.toLowerCase()] || "Night";
+    const p = String(period || "").toLowerCase();
+    if (p.includes("year") || p.includes("annual")) return "Year";
+    if (p.includes("month")) return "Month";
+    if (p.includes("week")) return "Week";
+    if (p.includes("hour")) return "Hour";
+    if (p.includes("day") || p.includes("daily")) return "Day";
+    return "Night";
   };
 
   // Cover photo first. A video must not take the first slide of the home card.
@@ -609,6 +610,7 @@ export default hideIfRemoved(memo(PropertyListingCard, (prevProps, nextProps) =>
     prevProps.isAvailable === nextProps.isAvailable &&
     prevProps.status === nextProps.status &&
     prevProps.price === nextProps.price &&
+    prevProps.pricingPeriod === nextProps.pricingPeriod &&
     prevProps.title === nextProps.title &&
     prevProps.location === nextProps.location &&
     prevProps.rating === nextProps.rating &&

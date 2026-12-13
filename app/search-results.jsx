@@ -3,6 +3,7 @@
  * Displays search and filter results in a 2-column grid layout
  */
 
+import { periodWord } from "../src/utils/pricePeriod";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -252,15 +253,7 @@ const SearchResultsScreen = () => {
   };
 
   // Format pricing period
-  const formatPricingPeriod = (period) => {
-    const periodMap = {
-      night: "Night",
-      week: "Week",
-      month: "Month",
-      year: "Year",
-    };
-    return periodMap[period?.toLowerCase()] || "Night";
-  };
+  const formatPricingPeriod = (period) => periodWord(period);
 
   // Count active filters
   const getActiveFilterCount = () => {

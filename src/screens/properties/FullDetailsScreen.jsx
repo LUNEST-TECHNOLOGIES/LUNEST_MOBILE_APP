@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { periodWord } from "../../utils/pricePeriod";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -635,15 +636,7 @@ const FullDetailsScreen = () => {
   };
 
   // Format pricing period
-  const formatPricingPeriod = (period) => {
-    const periodMap = {
-      night: "per Night",
-      week: "per Week",
-      month: "per Month",
-      year: "per Year",
-    };
-    return periodMap[period?.toLowerCase()] || "per Night";
-  };
+  const formatPricingPeriod = (period) => `per ${periodWord(period)}`;
 
   // Build location string from listing data (City, State, Country)
   const getLocationString = () => {

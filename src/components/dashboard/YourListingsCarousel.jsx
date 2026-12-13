@@ -4,6 +4,7 @@
  * Card style matches PropertyListingCard (without favorite icon)
  */
 
+import { periodWord } from "../../utils/pricePeriod";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRef, useState } from "react";
@@ -113,15 +114,7 @@ const ListingCard = ({ listing, onPress, cardWidth }) => {
   const safePrice = listing.price ? String(listing.price) : "0";
 
   // Format pricing period for display
-  const formatPricingPeriod = (period) => {
-    const periodMap = {
-      night: "Night",
-      week: "Week",
-      month: "Month",
-      year: "Year",
-    };
-    return periodMap[String(period).toLowerCase()] || "Night";
-  };
+  const formatPricingPeriod = (period) => periodWord(period);
   const safePriceUnit = formatPricingPeriod(
     listing.priceUnit || listing.pricingPeriod || "night",
   );

@@ -11,6 +11,7 @@ import Image from "./shared/ListingImage";
 import configService from "../services/configService";
 import { resolveImageUrlSync } from "../utils/imageUtils";
 import { toCardThumbUrl } from "../utils/listingMedia";
+import { hideIfRemoved } from "../lib/removedListings";
 import { getAmenityIcon } from "../utils/amenityIcons";
 import PropertyRating from "./ui/PropertyRating";
 
@@ -391,4 +392,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default PropertyCard;
+export default hideIfRemoved(PropertyCard);

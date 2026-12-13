@@ -112,45 +112,44 @@ const Pricing = () => {
     });
     return unsubscribe;
   }, []);
-  const hydratedDraft = useRef(null);
+  // Fields the host changed on this screen; saved draft values never overwrite them.
+  const touched = useRef(new Set());
 
-  // Load draft data on mount and when draftData changes or hydrates remotely
+  // Fill every untouched field from the draft whenever it loads or refreshes from
+  // the server, so saved pricing is never lost to a partial local copy.
   useEffect(() => {
-    if (!draftData || hydratedDraft.current === draftData.draftId) return;
-    hydratedDraft.current = draftData.draftId;
-    console.log('✅ [Pricing] Initializing/Restoring from draft:', draftData.draftId);
-    
+    if (!draftData) return;
+
     const cleanNumStr = (val) => {
       if (val === undefined || val === null || val === "") return "";
       const clean = String(val).replace(/[^0-9.]/g, "");
       return clean && !isNaN(Number(clean)) && Number(clean) > 0 ? clean : "";
     };
+    const firstNum = (...vals) => vals.map(cleanNumStr).find(Boolean) || "";
 
-    const rawPrice = draftData.price ?? draftData.propertyPrice?.price;
-    const priceValue = cleanNumStr(rawPrice);
-
-    // An explicitly cleared deposit takes precedence over legacy aliases.
-    const securityValue = cleanNumStr(
-      draftData.securityDeposit ?? draftData.cautionFee ??
-      draftData.propertyPrice?.securityDeposit ?? draftData.propertyPrice?.cautionFee
+    const priceValue = firstNum(draftData.price, draftData.propertyPrice?.price);
+    const securityValue = firstNum(
+      draftData.securityDeposit, draftData.cautionFee,
+      draftData.propertyPrice?.securityDeposit, draftData.propertyPrice?.cautionFee
     );
-    const serviceValue = cleanNumStr(draftData.serviceCharge);
+    const serviceValue = firstNum(draftData.serviceCharge);
     const periodValue = draftData.pricingPeriod || (draftData.propertyPrice?.frequency ? String(draftData.propertyPrice.frequency).replace(/^per\s+/, "") : "") || "";
+    const keep = (field) => !touched.current.has(field);
 
-    if (priceValue) {
-      if (isSaleMode) setSalePrice(priceValue);
-      else setPrice(priceValue);
+    if (priceValue && keep("price")) {
+      if (isSaleMode) setSalePrice((cur) => cur || priceValue);
+      else setPrice((cur) => cur || priceValue);
     }
-    
-    if (periodValue) setSelectedPeriod(periodValue);
-    if (securityValue) setSecurityDeposit(securityValue);
-    if (serviceValue) setServiceCharge(serviceValue);
-    setAcceptRefund(typeof draftData.acceptRefund === "boolean" ? draftData.acceptRefund : null);
+    if (periodValue && keep("pricingPeriod")) setSelectedPeriod((cur) => cur || periodValue);
+    if (securityValue && keep("securityDeposit")) setSecurityDeposit((cur) => cur || securityValue);
+    if (serviceValue && keep("serviceCharge")) setServiceCharge((cur) => cur || serviceValue);
+    if (typeof draftData.acceptRefund === "boolean" && keep("acceptRefund")) setAcceptRefund(draftData.acceptRefund);
   }, [draftData, effectiveIntent, isSaleMode]);
 
 
   // Auto-save function
   const updatePricing = (updates) => {
+    Object.keys(updates).forEach((field) => touched.current.add(field));
     const finalUpdates = { ...updates, currentStep: 7 };
     if (updates.securityDeposit !== undefined) finalUpdates.cautionFee = updates.securityDeposit;
 

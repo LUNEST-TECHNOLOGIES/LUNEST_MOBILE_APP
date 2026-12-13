@@ -126,7 +126,7 @@ const TopPicksSection = ({
               title: listing.title || data.propertyName || data.propertyTitle || "Untitled",
               location: formatPlace(data, ["lga", "city"]) || listing.location || data.city || "Nigeria",
               price: listing.price || data.propertyPrice?.price || data.price || 0,
-              pricingPeriod: data.propertyPrice?.frequency || data.propertyPrice?.pricingPeriod || data.pricingPeriod || listing.pricingPeriod || data.priceUnit || data.rentalPeriod || data.rentFrequency || data.frequency || "night",
+              pricingPeriod: data.pricingPeriod || listing.pricingPeriod || data.propertyPrice?.frequency || data.propertyPrice?.pricingPeriod || data.priceUnit || data.rentalPeriod || data.rentFrequency || data.frequency || "night",
               currency: (() => {
                 const value = listing.currencySymbol || listing.currency || data.propertyPrice?.currency || data.currency || "NGN";
                 const normalized = String(value).toUpperCase();
@@ -231,7 +231,7 @@ const TopPicksSection = ({
             }
           })(),
           price: listing.propertyPrice?.price || listing.price || 0,
-          pricingPeriod: listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
+          pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
           currency: (() => {
             const value = listing.propertyPrice?.currency || listing.currency || "NGN";
             const normalized = String(value).toUpperCase();

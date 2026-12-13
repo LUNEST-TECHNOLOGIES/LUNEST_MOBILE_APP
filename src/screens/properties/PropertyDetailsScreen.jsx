@@ -21,6 +21,8 @@ import {
 } from "lucide-react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { markListingRemoved } from "../../lib/removedListings";
+import toastService from "../../services/toastService";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -759,7 +761,7 @@ const PropertyDetailsScreen = () => {
         return listing.status;
       })(),
       bookedUntil: listing.bookedUntil || listing.bookingExpiryDate,
-      price: formatCurrency(listing.propertyPrice?.amount || listing.propertyPrice?.price || listing.price || 0),
+      price: formatCurrency(listing.price || listing.propertyPrice?.amount || listing.propertyPrice?.price || 0),
       priceType: `per ${listing.pricingPeriod || "night"}`,
       rentalType: (() => {
         if (listing.intent === "SELL") return "For Sale";
@@ -925,6 +927,28 @@ const PropertyDetailsScreen = () => {
   // Added skeletonDelay and ensure we don't show error while loading
   const { showSkeleton, isRefreshing, contentReady, isFirstLoad } =
     useProgressiveLoading(listing, loading, { skeletonDelay: 400 });
+
+  // A listing that turns out to be gone (deleted / unlisted) is dropped from every
+  // list straight away and the guest is taken back quietly - no dead page, no refresh.
+  const listingGone =
+    !loading && !refreshing && !isFirstLoad && (error || !listing) &&
+    (!listing || !error || /not found|deleted|no longer available|404|unlisted/i.test(String(error)));
+  const goneHandled = useRef(false);
+  useEffect(() => {
+    if (!listingGone || goneHandled.current) return;
+    goneHandled.current = true;
+    markListingRemoved(listingId);
+    queryClient.removeQueries({ queryKey: ["listing", listingId] });
+    toastService.show("That listing is no longer available", "info", 2500);
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)");
+  }, [listingGone, listingId, queryClient, router]);
+  useEffect(() => {
+    const data = listing;
+    if (data && (data.isPaused || data.isUnavailable || ["DELETED", "UNLISTED"].includes(String(data.status || "").toUpperCase()))) {
+      markListingRemoved(listingId);
+    }
+  }, [listing, listingId]);
 
   // Handle loading state - show skeleton only if we have NO data to show
   if (showSkeleton && !listing) {
@@ -1252,7 +1276,7 @@ const PropertyDetailsScreen = () => {
         params: {
           listingId: propertyData.id,
           propertyName: propertyData.title,
-          price: listing.propertyPrice?.price || listing.price || 0,
+          price: listing.price || listing.propertyPrice?.price || 0,
           pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || "night",
           regulations: JSON.stringify([...propertyData.regulations, ...propertyData.additionalRules]),
           maxGuests: listing.guests || 10,

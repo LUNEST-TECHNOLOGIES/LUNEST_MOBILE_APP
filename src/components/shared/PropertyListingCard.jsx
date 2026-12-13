@@ -13,6 +13,7 @@ import ShieldTickIcon from "../../assets/icons/shield-tick.svg";
 import configService from "../../services/configService";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 import { toCardThumbUrl } from "../../utils/listingMedia";
+import { hideIfRemoved } from "../../lib/removedListings";
 
 // Card slide: loads the small card copy first and falls back to the original photo.
 const CardSlideImage = ({ source, ...rest }) => {
@@ -600,7 +601,7 @@ const styles = StyleSheet.create({
 });
 
 // Optimized with React.memo to prevent redundant re-renders during list scrolling
-export default memo(PropertyListingCard, (prevProps, nextProps) => {
+export default hideIfRemoved(memo(PropertyListingCard, (prevProps, nextProps) => {
   // Only re-render if critical props change
   return (
     prevProps.id === nextProps.id &&
@@ -614,4 +615,4 @@ export default memo(PropertyListingCard, (prevProps, nextProps) => {
     // Check if images array reference changed (usually happens on refresh)
     prevProps.images === nextProps.images
   );
-});
+}));

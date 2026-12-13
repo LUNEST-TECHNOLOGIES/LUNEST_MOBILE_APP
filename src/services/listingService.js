@@ -299,8 +299,8 @@ class ListingService {
 
       const rawPrice = extractPrice(listing);
       const rawPeriod =
-        listing.propertyPrice?.frequency ||
         listing.pricingPeriod ||
+        listing.propertyPrice?.frequency ||
         listing.rentFrequency ||
         listing.frequency ||
         "per night";

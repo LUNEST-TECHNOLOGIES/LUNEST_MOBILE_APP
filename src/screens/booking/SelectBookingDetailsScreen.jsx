@@ -84,7 +84,7 @@ const SelectBookingDetailsScreen = () => {
     }
   }, [listingId]);
 
-  const activePrice = Number(propertyPrice || listingData?.propertyPrice?.price || listingData?.price || 0);
+  const activePrice = Number(propertyPrice || listingData?.price || listingData?.propertyPrice?.price || 0);
   const activeSecurityDeposit = Number(
     propertySecurityDeposit !== undefined && propertySecurityDeposit !== null && propertySecurityDeposit !== ''
       ? propertySecurityDeposit

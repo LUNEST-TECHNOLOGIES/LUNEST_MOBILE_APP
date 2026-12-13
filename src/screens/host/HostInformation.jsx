@@ -561,7 +561,7 @@ const HostInformation = () => {
                           </Text>
                           <View style={styles.priceRow}>
                             <Text style={styles.listingPrice}>
-                              ₦{smartFormatPrice(listing.propertyPrice?.price || listing.price || "0", true)}
+                              ₦{smartFormatPrice(listing.price || listing.propertyPrice?.price || "0", true)}
                             </Text>
                             <Text style={styles.listingPeriod}>
                               per {listing.pricingPeriod || listing.rentalPeriod || "Year"}

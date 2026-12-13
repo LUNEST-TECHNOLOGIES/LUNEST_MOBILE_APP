@@ -462,7 +462,7 @@ const HomeScreen = () => {
               if (curr === "USD" || curr === "usd") return "$";
               return "₦";
             })(),
-            pricingPeriod: listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
+            pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
             price: listing.price || listing.propertyPrice?.price || 0,
             rating: listing.averageRating || listing.rating || null,
             bedrooms: listing.bedrooms || 0,
@@ -786,7 +786,7 @@ const HomeScreen = () => {
               : [require("../../assets/images/prop_image.png")],
           title: listing.propertyTitle || listing.propertyName || "Untitled",
           location: buildLocationString(),
-          price: listing.propertyPrice?.price || listing.price || 0,
+          price: listing.price || listing.propertyPrice?.price || 0,
           currency: (() => {
             const curr = listing.propertyPrice?.currency || listing.currency || "NGN";
             if (curr === "NGN" || curr === "naira") return "₦";
@@ -795,7 +795,7 @@ const HomeScreen = () => {
             if (curr === "EUR" || curr === "eur") return "€";
             return curr;
           })(),
-          pricingPeriod: listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
+          pricingPeriod: listing.pricingPeriod || listing.propertyPrice?.frequency || listing.propertyPrice?.pricingPeriod || listing.priceUnit || listing.rentalPeriod || listing.rentFrequency || listing.frequency || "night",
           securityDeposit: listing.securityDeposit || listing.propertyPrice?.securityDeposit || 0,
           cleaningFee: listing.cleaningFee || listing.propertyPrice?.cleaningFee || 0,
           rating: listing.averageRating || listing.rating || null,

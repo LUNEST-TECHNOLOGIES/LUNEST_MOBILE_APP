@@ -77,12 +77,11 @@ class PaymentService {
 
       const response = await apiClient.get(`/v1/payments/verify/${reference}`);
 
-      if (response.success) {
-        console.log("[PaymentService] Payment verified:", response.body.status);
-        return response.body;
-      } else {
-        throw new Error(response.message || "Payment verification failed");
-      }
+      // The server answers 200 with a settled status (COMPLETED / FAILED /
+      // PENDING) - hand it back instead of throwing so the screen can show it.
+      const body = response?.body || {};
+      const status = String(body.status || response?.status || (response?.success ? "COMPLETED" : "PENDING")).toUpperCase();
+      return { ...body, success: !!response?.success, status, message: response?.message };
     } catch (error) {
       console.error("[PaymentService] Verify payment error:", error);
       throw error;

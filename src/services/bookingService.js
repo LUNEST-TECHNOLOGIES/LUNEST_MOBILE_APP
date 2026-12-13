@@ -1157,10 +1157,13 @@ class BookingService {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
 
+      const body = (response && response.body) || (response && response.data) || {};
+      const status = String(response?.status || body.status || (response?.success ? "COMPLETED" : "PENDING")).toUpperCase();
       return {
-        success: true,
-        message: response?.message || "Payment verified successfully",
-        data: (response && response.body) || (response && response.data),
+        success: status === "COMPLETED",
+        status,
+        message: response?.message || (status === "COMPLETED" ? "Payment verified successfully" : "Payment is still processing"),
+        data: body.booking || body,
       };
     } catch (error) {
       console.error("❌ [BookingService] Verify payment error:", error);

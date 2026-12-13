@@ -3,6 +3,7 @@
  * Users can view and download this receipt from the booking confirmation screen
  */
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { Asset } from "expo-asset";
 import * as Clipboard from "expo-clipboard";
@@ -42,6 +43,7 @@ const TransactionDetailScreen = () => {
   const [isCopied, setIsCopied] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
   const [resolvedStatusOverride, setResolvedStatusOverride] = useState(null);
+  const queryClient = useQueryClient();
   const viewShotRef = useRef(null);
   const Wrapper = Platform.OS === "web" ? View : ViewShot;
   const wrapperProps = Platform.OS === "web" ? {} : { options: { format: "png", quality: 0.9 } };
@@ -442,29 +444,27 @@ const TransactionDetailScreen = () => {
         result = await paymentService.verifyPayment(ref);
       }
       
-      if (result && (result.success || result.status === "COMPLETED" || result.status === "success")) {
-        Alert.alert("Payment Verified", "Your transaction has been successfully verified!", [
-          { 
-            text: "OK", 
-            onPress: () => {
-              if (isBooking) {
-                router.replace("/bookings");
-              } else {
-                router.replace("/profile");
-              }
-            } 
-          }
+      const settled = String(result?.status || (result?.success ? "COMPLETED" : "PENDING")).toUpperCase();
+      try {
+        queryClient.invalidateQueries({ queryKey: ["transactions"] });
+        queryClient.invalidateQueries({ queryKey: ["walletInfo"] });
+      } catch {}
+
+      if (settled === "COMPLETED" || settled === "SUCCESS") {
+        setResolvedStatusOverride("COMPLETED");
+        Alert.alert("Payment Verified", isBooking ? "Your payment went through and your booking is confirmed." : "Your payment went through and your wallet has been updated.", [
+          { text: "OK", onPress: () => router.replace(isBooking ? "/bookings" : "/profile") },
         ]);
-      } else if (result?.status === "FAILED" || result?.body?.status === "FAILED" || result?.paymentStatus === "FAILED") {
+      } else if (["FAILED", "CANCELLED", "ABANDONED", "DECLINED"].includes(settled)) {
         setResolvedStatusOverride("FAILED");
         Alert.alert(
-          "Payment Unconfirmed",
-          result?.message || "No completed charge was found on the payment gateway. This transaction has been marked as failed."
+          "Payment Not Completed",
+          result?.message || "No completed payment was found, so this transaction has been marked as failed. You were not charged."
         );
       } else {
         Alert.alert(
-          "Verification Pending", 
-          result?.message || "We couldn't verify the payment status yet. If you have completed the payment, please wait a moment and try again."
+          "Still Processing",
+          result?.message || "The bank hasn't confirmed this payment yet. Please check again in a few minutes."
         );
       }
     } catch (err) {

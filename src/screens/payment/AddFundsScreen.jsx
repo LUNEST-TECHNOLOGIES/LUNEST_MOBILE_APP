@@ -107,7 +107,7 @@ const AddFundsScreen = () => {
     })();
   }, [params?.status, params?.reference, params?.trxref]);
 
-  const handleVerifyPayment = async (reference) => {
+  const handleVerifyPayment = async (reference, attempt = 0) => {
     setLoading({ active: true, message: "Verifying your transaction..." });
 
     try {
@@ -191,9 +191,13 @@ const AddFundsScreen = () => {
         }, 2000);
       } else if (verifyResult.status === "PROCESSING" || verifyResult.status === "PENDING") {
           // If the backend says it is still processing, retry after a few seconds
-          console.log("[AddFunds] Payment still processing, retrying in 3s...");
-          setLoading({ active: true, message: "Finalizing your transaction..." });
-          setTimeout(() => handleVerifyPayment(reference), 3000);
+          if (attempt < 8) {
+            setLoading({ active: true, message: "Finalizing your transaction..." });
+            setTimeout(() => handleVerifyPayment(reference, attempt + 1), 3000);
+          } else {
+            setLoading({ active: false, message: "" });
+            showToast("Your payment is still processing. Open it in your transaction history and tap Verify to check again.", "info");
+          }
       } else {
           showToast(verifyResult.message || "Verification failed. Please check your history.", "error");
           setLoading({ active: false, message: "" });

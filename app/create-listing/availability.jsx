@@ -17,6 +17,8 @@ import {
   Text,
   TextInput,
   View,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../../src/components/Button';
@@ -345,7 +347,14 @@ const Availability = () => {
       <ProgressBar currentStep={8} totalSteps={10} />
 
       {/* Content */}
-      <ScrollView style={scrollStyles.container} contentContainerStyle={scrollStyles.contentContainer}>
+      {/* Content + buttons move above the keyboard so the rules box can be scrolled to while typing */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={scrollStyles.container}
+        contentContainerStyle={scrollStyles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
         <Text style={textStyles.sectionTitle}>Availability & Rules:</Text>
         <Text style={{ fontSize: 14, fontWeight: '500', color: '#000', marginBottom: 10 }}>Control your calendar and guest experience.</Text>
 
@@ -598,6 +607,7 @@ const Availability = () => {
           </Button>
         </View>
       </View>
+      </KeyboardAvoidingView>
 
       {/* Cancel Confirmation Modal */}
       <CancelConfirmationModal

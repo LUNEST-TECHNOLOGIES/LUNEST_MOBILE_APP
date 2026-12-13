@@ -8,7 +8,7 @@ import { APP_CONFIG } from '../config/appConfig';
  * 1. Coordinates from host property listing (latitude & longitude)
  * 2. Keyless Google Maps search embeds for guaranteed 100% availability
  */
-const MapView = ({ style, initialRegion, region, children, provider, query, ...props }) => {
+const MapView = ({ style, initialRegion, region, children, provider, query, interactive = true, ...props }) => {
   const currentRegion = region || initialRegion;
   const apiKey = APP_CONFIG?.GOOGLE_MAPS_API_KEY;
 
@@ -38,7 +38,8 @@ const MapView = ({ style, initialRegion, region, children, provider, query, ...p
         width="100%"
         height="100%"
         frameBorder="0"
-        style={{ border: 0, width: '100%', height: '100%', borderRadius: 12 }}
+        // A preview inside a scrolling page must not swallow the scroll gesture
+        style={{ border: 0, width: '100%', height: '100%', borderRadius: 12, pointerEvents: interactive ? 'auto' : 'none' }}
         src={embedUrl}
         allowFullScreen
         title="Property Location Map"

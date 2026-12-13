@@ -739,6 +739,14 @@ const Location = () => {
                 style={styles.map}
                 provider={PROVIDER_GOOGLE}
                 loadingEnabled={true}
+                // Preview only: scrolling the page over the map must not stall.
+                // The pin stays draggable (long-press) to fine-tune the spot.
+                interactive={false}
+                scrollEnabled={false}
+                zoomEnabled={false}
+                rotateEnabled={false}
+                pitchEnabled={false}
+                toolbarEnabled={false}
                 initialRegion={{
                   latitude: propertyCoords.lat,
                   longitude: propertyCoords.lon,

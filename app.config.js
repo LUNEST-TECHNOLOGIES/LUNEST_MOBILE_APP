@@ -1,24 +1,18 @@
-// Dynamic app config - reads secrets from environment variables at build time
-// This prevents sensitive keys from being committed to source control.
-// Set EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in your .env.local or EAS secrets.
-const baseConfig = require('./app.json').expo;
-
-const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-
-if (!googleMapsApiKey) {
-  console.warn('[app.config] EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is not set. Maps will not work.');
-}
-
-module.exports = {
-  expo: {
-    ...baseConfig,
+// Dynamic app config: app.json is the base (passed in as `config`); secrets come from the environment.
+// Set EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in .env.local for local builds and as an EAS environment variable for store builds.
+module.exports = ({ config }) => {
+  const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+  if (!googleMapsApiKey) {
+    console.warn('[app.config] EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is not set. Maps will not work.');
+  }
+  return {
+    ...config,
     android: {
-      ...baseConfig.android,
+      ...config.android,
       config: {
-        googleMaps: {
-          apiKey: googleMapsApiKey,
-        },
+        ...(config.android?.config || {}),
+        googleMaps: { apiKey: googleMapsApiKey },
       },
     },
-  },
+  };
 };

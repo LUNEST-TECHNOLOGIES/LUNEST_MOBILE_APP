@@ -1,6 +1,11 @@
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+// Web/PWA phone nav: distance from the screen bottom, and roughly how tall the pill is.
+// Kept here so floating buttons can sit just above the nav on any device.
+export const WEB_NAV_BOTTOM = "max(12px, calc(env(safe-area-inset-bottom, 0px) + 2px))";
+const WEB_NAV_HEIGHT = 66;
+
 const IOS_TAB_BAR = 49;
 const IOS_HOME_INDICATOR_MAX = 34;
 
@@ -13,7 +18,7 @@ const IOS_HOME_INDICATOR_MAX = 34;
  *   only the home indicator (34); once the native tab bar mounts it adds its own
  *   height to the inset (83). Counting the bar only when the inset doesn't already
  *   include it keeps the button in the same place on both frames (no jump).
- * - Web/PWA: the floating bottom nav overlays the page.
+ * - Web/PWA: the floating bottom nav overlays the page; the button sits a gap above its top edge.
  */
 export default function useFloatingButtonBottom(gap = 12) {
   const insets = useSafeAreaInsets();
@@ -24,6 +29,6 @@ export default function useFloatingButtonBottom(gap = 12) {
   return Platform.select({
     android: Math.max(8, gap - 2), // sits just above the native tab bar
     ios: iosTabArea + gap,
-    default: 100,
+    default: `calc(${WEB_NAV_BOTTOM} + ${WEB_NAV_HEIGHT + gap}px)`,
   });
 }

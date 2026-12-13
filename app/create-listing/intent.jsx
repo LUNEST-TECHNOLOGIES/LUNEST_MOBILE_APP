@@ -51,6 +51,9 @@ const IntentOption = ({ title, selected, onPress, comingSoon }) => (
     ]}
     onPress={comingSoon ? null : onPress}
     disabled={comingSoon}
+    accessibilityRole="button"
+    accessibilityState={{ disabled: !!comingSoon, selected: !!selected }}
+    accessibilityLabel={comingSoon ? `${title}, coming soon` : title}
   >
     <Text style={[
       styles.intentText, 
@@ -208,7 +211,11 @@ const SelectListingIntent = () => {
             selected={selectedIntent === 'rent'}
             onPress={() => updateIntent('rent')}
           />
-          {selectedIntent === 'sale' && <IntentOption title="For Sale" selected onPress={() => {}} />}
+          {/* For Sale is not open yet: shown inactive with a Coming Soon badge.
+              A draft saved as For Sale before this keeps its selection. */}
+          {selectedIntent === 'sale'
+            ? <IntentOption title="For Sale" selected onPress={() => {}} />
+            : <IntentOption title="For Sale" comingSoon />}
         </View>
       </View>
 

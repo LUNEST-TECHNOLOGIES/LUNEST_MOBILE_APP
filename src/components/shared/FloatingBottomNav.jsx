@@ -1,4 +1,5 @@
 import { BlurView } from "expo-blur";
+import { WEB_NAV_BOTTOM } from "../../hooks/useFloatingButtonBottom";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { usePathname, useRouter } from "expo-router";
@@ -154,7 +155,7 @@ const FloatingBottomNav = ({
 
   const webSafeBottomStyle =
     Platform.OS === "web"
-      ? { bottom: "calc(14px + env(safe-area-inset-bottom, 0px))" }
+      ? { bottom: WEB_NAV_BOTTOM }
       : { bottom: floatingBottom };
 
   return (

@@ -1,4 +1,6 @@
 import { navigateToLogin } from "../utils/navigationUtils";
+import { clientHeaders } from "../lib/clientInfo";
+import { trackEvent, trackWarning, flush as flushAppEvents } from "./appEvents";
 import toastService from "./toastService";
 import { isDeviceOffline, reportNetworkFailure, reportNetworkSuccess } from "./connectionService";
 /**
@@ -431,6 +433,8 @@ class AuthService {
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
+      // Device details, so the session shows the real phone/browser
+      Object.assign(headers, clientHeaders(), { ...headers });
 
       // Automaticaly handle Content-Type for FormData
       if (options.body instanceof FormData) {
@@ -602,6 +606,7 @@ class AuthService {
         },
       );
 
+      trackEvent("signup_started");
       return {
         success: true,
         message: data.message || "Registration successful. Please verify your email.",
@@ -754,6 +759,7 @@ class AuthService {
         // Don't fail login if inactivity service fails
       }
 
+      trackEvent("login_success");
       return {
         success: true,
         message: "Login successful",
@@ -766,6 +772,7 @@ class AuthService {
       console.log("Error status:", error.status);
       console.log("Base URL was:", this.baseURL);
 
+      trackWarning("login_failed", { status: error.status || null, reason: String(error.message || "").slice(0, 120) });
       // Record failed attempt if it's an auth error
       if (
         error.status === 401 ||
@@ -950,6 +957,7 @@ class AuthService {
         }
       }
 
+      trackEvent("signup_completed");
       return {
         success: true,
         message: data.message || "Email verified successfully",
@@ -1011,6 +1019,8 @@ class AuthService {
    * Logout user and clear all auth data
    */
   async logout() {
+    trackEvent("logout");
+    void flushAppEvents(); // send while still signed in
     inactivityTimeoutService.destroy();
     const token = await secureStorageService.getSecureItem(SECURE_KEYS.AUTH_TOKEN);
     const refreshToken = await secureStorageService.getSecureItem(SECURE_KEYS.REFRESH_TOKEN);

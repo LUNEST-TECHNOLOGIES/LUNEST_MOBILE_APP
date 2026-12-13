@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { trackEvent, flush as flushAppEvents } from "../../services/appEvents";
 import {
   ActivityIndicator,
   AppState,
@@ -137,7 +138,10 @@ export default function AppUpdatePrompt() {
 
   // Show when an update is ready, not dismissed, and the user isn't mid-payment/upload.
   useEffect(() => {
-    if (ready && !dismissedAt.current && !onBusyRoute) setVisible(true);
+    if (ready && !dismissedAt.current && !onBusyRoute) {
+      setVisible(true);
+      trackEvent("update_prompt_shown");
+    }
     if (onBusyRoute && !busy) setVisible(false);
   }, [ready, onBusyRoute, busy]);
 
@@ -145,11 +149,14 @@ export default function AppUpdatePrompt() {
     if (busy) return;
     dismissedAt.current = Date.now();
     setVisible(false);
+    trackEvent("update_later");
   };
 
   const restart = () => {
     if (busy) return;
     setBusy(true);
+    trackEvent("update_restart");
+    void flushAppEvents();
     // Show "Updating LUNEST…" for a moment so it reads as a restart, not a flicker.
     setTimeout(() => {
       if (Platform.OS === "web") {

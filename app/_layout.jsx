@@ -13,6 +13,8 @@ import { ProductTourOverlay } from "../src/components/tour";
 import { useReferralTracker } from "../src/hooks/useReferralTracker";
 import OfflineBanner from "../src/components/common/OfflineBanner";
 import GlobalToast from "../src/components/common/GlobalToast";
+import { startAppEvents } from "../src/services/appEvents";
+import { instrumentServices } from "../src/services/eventInstrumentation";
 import AppUpdatePrompt from "../src/components/common/AppUpdatePrompt";
 import AnnouncementModal from "../src/components/common/AnnouncementModal";
 import ErrorBoundary from "../src/components/common/ErrorBoundary";
@@ -58,6 +60,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS === "web") document.getElementById("lunest-web-boot")?.remove();
     checkAppStatus();
+    startAppEvents();
+    instrumentServices();
   }, []);
 
   // Handle navigation based on onboarding and auth status

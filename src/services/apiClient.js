@@ -1,4 +1,5 @@
 import { isDeviceOffline, reportNetworkFailure, reportNetworkSuccess } from "./connectionService";
+import { clientHeaders } from "../lib/clientInfo";
 /**
  * API Client Service
  * Cross-platform HTTP client for REST API calls
@@ -98,7 +99,7 @@ class APIClient {
    */
   async buildHeaders(customHeaders = {}) {
     const token = await this.getAuthToken();
-    const headers = { ...this.headers, ...customHeaders };
+    const headers = { ...this.headers, ...clientHeaders(), ...customHeaders };
 
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;

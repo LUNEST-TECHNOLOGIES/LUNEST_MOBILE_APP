@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import apiClient from "../../services/apiClient";
 import { useUserMode } from "../../context";
+import { trackEvent, trackError } from "../../services/appEvents";
 
 /**
  * In-app announcements made in the Admin console (Announcements menu).
@@ -78,6 +79,7 @@ export default function AnnouncementModal() {
         silent: true,
       });
       const list = res?.body ?? res?.data?.body ?? [];
+      trackEvent("announcements_checked", { live: Array.isArray(list) ? list.length : -1, onHome });
       if (!Array.isArray(list) || !list.length) return;
       const seen = await readSeen();
       const next = list.find((a) => {
@@ -86,12 +88,14 @@ export default function AnnouncementModal() {
         return (seen[a.id] || 0) < (a.revision || 1);
       });
       if (next) setCurrent((c) => c ?? next);
-    } catch {
+      else trackEvent("announcement_already_seen", { ids: list.map((x) => `${x.id}:${x.revision}`).slice(0, 5) });
+    } catch (error) {
+      trackError("announcements_check_failed", error);
       // Offline or server busy: try again next time.
     } finally {
       checking.current = false;
     }
-  }, [mode]);
+  }, [mode, onHome]);
 
   // Dev only: global.__lunestPreviewAnnouncement({...}) shows a card anywhere, to check its look.
   useEffect(() => {
@@ -113,8 +117,16 @@ export default function AnnouncementModal() {
     return () => sub.remove();
   }, [check]);
 
+  // Log when a card is actually on screen
+  const shownId = current && (onHome || previewing) ? `${current.id}:${current.revision}` : null;
+  useEffect(() => {
+    if (!shownId || shownId.startsWith("preview")) return;
+    trackEvent("announcement_shown", { id: shownId });
+  }, [shownId]);
+
   const close = useCallback(() => {
     if (!current) return;
+    if (current.id !== "preview") trackEvent("announcement_closed", { id: `${current.id}:${current.revision}` });
     shownThisSession.add(`${current.id}:${current.revision}`);
     if (current.frequency !== "EVERY_OPEN") void markSeen(current);
     setPreviewing(false);
@@ -123,6 +135,7 @@ export default function AnnouncementModal() {
 
   const openCta = useCallback(() => {
     const url = current?.ctaUrl;
+    if (current && current.id !== "preview") trackEvent("announcement_button", { id: `${current.id}:${current.revision}`, url });
     close();
     // "/" is Home, where the card already shows: closing it is enough
     if (!url || url === "/") return;

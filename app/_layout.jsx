@@ -14,6 +14,7 @@ import { useReferralTracker } from "../src/hooks/useReferralTracker";
 import OfflineBanner from "../src/components/common/OfflineBanner";
 import GlobalToast from "../src/components/common/GlobalToast";
 import AppUpdatePrompt from "../src/components/common/AppUpdatePrompt";
+import AnnouncementModal from "../src/components/common/AnnouncementModal";
 import ErrorBoundary from "../src/components/common/ErrorBoundary";
 import apiClient from "../src/services/apiClient";
 import authService from "../src/services/authService";
@@ -181,6 +182,7 @@ export default function RootLayout() {
                       <Stack.Screen name="modal" options={{ presentation: "modal", headerShown: false }} />
                     </Stack>
                     <ProductTourOverlay />
+                    <AnnouncementModal />
                     <PwaInstallPrompt />
                   </ProductTourProvider>
                 )}

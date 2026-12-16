@@ -25,6 +25,8 @@ import ArrowLeftIcon from "../src/assets/icons/bookings/arrow-left.svg";
 import SearchIcon from "../src/assets/icons/home/SearchIcon.svg";
 import FilterIcon from "../src/assets/icons/navbar/vuesax/outline/setting-4.svg";
 import ShieldTickIcon from "../src/assets/icons/shield-tick.svg";
+import { BadgePercent } from "lucide-react-native";
+import { formatStrikePrice, getActiveDiscount } from "../src/utils/discountOffer";
 import FilterModal from "../src/components/modals/FilterModal";
 import GridListingSkeleton from "../src/components/skeletons/GridListingSkeleton";
 import bookmarkService from "../src/services/bookmarkService";
@@ -137,6 +139,7 @@ const SearchResultsScreen = () => {
             amenities: listing.amenities || [],
             host: listing.host || {},
             propertyLocation: listing.propertyLocation || {},
+            discountOffer: listing.discountOffer || null,
             listingData: listing, // Keep full raw object
             isSuggestion: result.listings?.length === 0 && result.suggestions?.length > 0,
             suggestionMessage: result.suggestionMessage
@@ -272,6 +275,8 @@ const SearchResultsScreen = () => {
 
   const renderPropertyCard = ({ item }) => {
     const bookmarkStatus = bookmarkMap[item.id] || { isBookmarked: false };
+    const discount = getActiveDiscount(item.discountOffer);
+    const shownPrice = discount ? Math.round(Number(item.price) * (1 - discount.percentage / 100)) : item.price;
 
     return (
       <Pressable
@@ -298,6 +303,14 @@ const SearchResultsScreen = () => {
             {item.status === "BOOKED" && (
               <View style={styles.bookedBadgeOverlay}>
                 <Text style={styles.bookedBadgeText}>Booked</Text>
+              </View>
+            )}
+
+            {/* Promo badge: same place as on the main property card */}
+            {discount && (
+              <View pointerEvents="none" style={styles.promoBadge}>
+                <BadgePercent size={12} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.promoBadgeText}>{discount.percentage}% OFF</Text>
               </View>
             )}
 
@@ -331,14 +344,17 @@ const SearchResultsScreen = () => {
               {item.location}
             </Text>
           </View>
-          <Text style={styles.amenitiesText}>
+          <Text style={styles.amenitiesText} numberOfLines={1}>
             • {item.bedrooms} Bedroom{item.bedrooms !== 1 ? "s" : ""} •{" "}
             {item.bathrooms} Bathroom{item.bathrooms !== 1 ? "s" : ""}
           </Text>
           <View style={styles.priceRow}>
-            <Text style={styles.priceText}>₦{formatPrice(item.price)}</Text>
-            <Text style={styles.periodText}>
-              per {formatPricingPeriod(item.pricingPeriod)}
+            <Text style={styles.priceText} numberOfLines={1}>₦{formatPrice(shownPrice)}</Text>
+            {discount ? (
+              <Text style={styles.strikePrice} numberOfLines={1}>{formatStrikePrice(item.price)}</Text>
+            ) : null}
+            <Text style={styles.periodText} numberOfLines={1}>
+              {discount ? "/" : "per "}{formatPricingPeriod(item.pricingPeriod)}
             </Text>
           </View>
         </View>
@@ -520,7 +536,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 30,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    height: 44,
     gap: 10,
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -529,6 +545,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: "#000000",
+    // Android adds its own vertical padding to inputs; keep the bar 44pt like iOS.
+    paddingVertical: 0,
+    includeFontPadding: false,
+    height: "100%",
   },
   filterButton: {
     width: 40,
@@ -676,15 +696,41 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     gap: 4,
     marginTop: 4,
+    overflow: "hidden",
+  },
+  strikePrice: {
+    fontSize: 11,
+    color: "#9CA3AF",
+    textDecorationLine: "line-through",
+    flexShrink: 1,
+  },
+  promoBadge: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#E11D48",
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  promoBadgeText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 11,
   },
   priceText: {
     fontSize: 14,
     fontWeight: "700",
     color: "#000000",
+    flexShrink: 0,
   },
   periodText: {
     fontSize: 11,
     color: "#656565",
+    flexShrink: 1,
   },
   emptyContainer: {
     flex: 1,

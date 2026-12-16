@@ -19,6 +19,7 @@ import { startAppEvents } from "../src/services/appEvents";
 import { instrumentServices } from "../src/services/eventInstrumentation";
 import AppUpdatePrompt from "../src/components/common/AppUpdatePrompt";
 import AnnouncementModal from "../src/components/common/AnnouncementModal";
+import DeletionLockGate from "../src/components/common/DeletionLockGate";
 import ErrorBoundary from "../src/components/common/ErrorBoundary";
 import apiClient from "../src/services/apiClient";
 import authService from "../src/services/authService";
@@ -196,6 +197,7 @@ export default function RootLayout() {
                 <GlobalToast />
                 <WebAlertHost />
                 <AppUpdatePrompt />
+                <DeletionLockGate />
               </SafeAreaProvider>
             </AccountStatusProvider>
           </UserModeProvider>

@@ -49,7 +49,16 @@ export default function OfflineBanner() {
     const timer = setInterval(probe, 15000);
     return () => { stopped = true; clearInterval(timer); };
   }, [connection.degraded, connection.offline]);
-  if (!connection.offline && !connection.degraded) return null;
+  // Show only when the problem lasts: one dropped request or a brief reachability flip
+  // (common when switching Wi-Fi/mobile data) clears itself before this, so no flicker.
+  const problem = connection.offline || connection.degraded;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!problem) { const t = setTimeout(() => setShown(false), 0); return () => clearTimeout(t); }
+    const t = setTimeout(() => setShown(true), 3000);
+    return () => clearTimeout(t);
+  }, [problem]);
+  if (!problem || !shown) return null;
   return <View pointerEvents="none" style={styles.container} accessibilityRole="alert"><SafeAreaView edges={['top']}><Text style={styles.text}>{connection.offline ? 'You’re offline. Saved pages are available.' : 'Connection interrupted. Showing saved information.'} We’ll reconnect automatically.</Text></SafeAreaView></View>;
 }
 const styles = StyleSheet.create({

@@ -270,6 +270,13 @@ class APIClient {
         }
 
         const error = this._createError(errorResponse, response.status);
+        // Account scheduled for deletion: show the lock screen instead of an error toast.
+        const lock = require("../lib/deletionLock");
+        if (lock.isDeletionLockError(response.status, errorResponse)) {
+          lock.setDeletionLock({});
+          error.deletionLocked = true;
+          error.silent = true;
+        }
         throw error;
       }
 
@@ -285,7 +292,7 @@ class APIClient {
       }
       
       const diagnostic = NetworkErrorHandler.categorizeError(error);
-      this.handleError(diagnostic, silent);
+      this.handleError(diagnostic, silent || !!error.deletionLocked);
       throw error;
     }
   }

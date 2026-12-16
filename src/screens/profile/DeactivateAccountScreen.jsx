@@ -14,7 +14,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import Toast from "../../components/common/Toast";
 import { useAccountStatus } from "../../context/AccountStatusContext";
@@ -35,6 +35,7 @@ const DeactivateAccountScreen = () => {
   const router = useRouter();
   const { deactivateAccount } = useAccountStatus();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const insets = useSafeAreaInsets();
   const [isDeactivating, setIsDeactivating] = useState(false);
   const [toast, setToast] = useState({
     visible: false,
@@ -160,11 +161,19 @@ const DeactivateAccountScreen = () => {
       <Modal
         visible={showConfirmModal}
         transparent={true}
-        animationType="fade"
-        onRequestClose={handleCancel}
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => !isDeactivating && handleCancel()}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={() => !isDeactivating && handleCancel()}
+          />
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+            <View style={styles.sheetHandle} />
             <Ionicons
               name="alert-circle-outline"
               size={50}
@@ -309,17 +318,25 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 20,
+    justifyContent: "flex-end",
   },
   modalContent: {
     backgroundColor: "#fff",
-    borderRadius: 20,
-    padding: 30,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 24,
+    paddingTop: 12,
     width: "100%",
-    maxWidth: 340,
+    maxWidth: 560,
+    alignSelf: "center",
     alignItems: "center",
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#E2E8F0",
+    marginBottom: 20,
   },
   modalIcon: {
     marginBottom: 16,

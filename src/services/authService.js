@@ -759,6 +759,9 @@ class AuthService {
         // Don't fail login if inactivity service fails
       }
 
+      if (user?.deletionRequestedAt) {
+        require("../lib/deletionLock").setDeletionLock({ deletionRequestedAt: user.deletionRequestedAt });
+      }
       trackEvent("login_success");
       return {
         success: true,
@@ -1020,6 +1023,7 @@ class AuthService {
    */
   async logout() {
     trackEvent("logout");
+    require("../lib/deletionLock").setDeletionLock(null);
     void flushAppEvents(); // send while still signed in
     inactivityTimeoutService.destroy();
     const token = await secureStorageService.getSecureItem(SECURE_KEYS.AUTH_TOKEN);

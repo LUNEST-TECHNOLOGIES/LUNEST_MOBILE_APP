@@ -18,6 +18,7 @@ import Svg, { Path } from "react-native-svg";
 import Toast from "../../components/common/Toast";
 import { useAccountStatus } from "../../context/AccountStatusContext";
 import DeleteAccountSheet from "../../components/profile/DeleteAccountSheet";
+import DeactivateAccountSheet from "../../components/profile/DeactivateAccountSheet";
 
 /**
  * Back Arrow Icon - Same style as personal information page
@@ -34,6 +35,7 @@ const BackIcon = ({ size = 24, color = "black" }) => (
 const LoginSecurityScreen = () => {
   const router = useRouter();
   const [showDeleteSheet, setShowDeleteSheet] = useState(false);
+  const [showDeactivateSheet, setShowDeactivateSheet] = useState(false);
   const {
     isAccountActive,
     isLoading,
@@ -142,7 +144,7 @@ const LoginSecurityScreen = () => {
           title: "Deactivate My Account",
           subtitle: "Temporarily disable your account",
           color: "#B70808",
-          onPress: () => router.push("/deactivate-account"),
+          onPress: () => setShowDeactivateSheet(true),
         }
       : {
           id: "reactivate-account",
@@ -166,6 +168,11 @@ const LoginSecurityScreen = () => {
       />
 
       {showDeleteSheet && <DeleteAccountSheet visible onClose={() => setShowDeleteSheet(false)} />}
+      <DeactivateAccountSheet
+        visible={showDeactivateSheet}
+        onClose={() => setShowDeactivateSheet(false)}
+        onDone={() => showToast("Your account is deactivated. You can reactivate it here anytime.")}
+      />
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>

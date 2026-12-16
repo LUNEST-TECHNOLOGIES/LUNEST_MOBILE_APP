@@ -118,13 +118,10 @@ export default function DeleteAccountSheet({ visible, onClose, onRequested }) {
             )}
 
             {phase === "form" && (
-              <View style={{ gap: 16 }}>
-                <Text style={styles.text}>Deleting your account removes your profile, personal information, listings and access to LUNEST.</Text>
+              <View style={{ gap: 14 }}>
                 <View style={styles.card}>
-                  <Info icon="lock-closed-outline" text="Your account is locked as soon as you ask. You can still sign in, but only to cancel or sign out." />
-                  <Info icon="refresh-circle-outline" text={`You can cancel within ${status?.graceDays || 7} days. After that, deletion goes ahead.`} />
-                  <Info icon="document-lock-outline" text="Some booking, payment and legal records may be kept where the law requires. They're restricted and not used as an active profile." />
-                  <Info icon="alert-circle-outline" text="Once your account is deleted, it can't be restored." />
+                  <Info icon="lock-closed-outline" text={`Your account locks straight away. You have ${status?.graceDays || 7} days to cancel, then your profile, data and listings are deleted.`} />
+                  <Info icon="document-lock-outline" text="Some booking and payment records are kept where the law requires." />
                 </View>
 
                 <Text style={styles.label}>Why are you leaving? (optional)</Text>
@@ -204,7 +201,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, color: "#334155" },
   chipTextOn: { color: "#fff" },
   input: { borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: "#0F172A" },
-  multiline: { minHeight: 88, textAlignVertical: "top" },
+  multiline: { minHeight: 64, maxHeight: 120, textAlignVertical: "top" },
   error: { color: "#B70808", fontSize: 14 },
   actions: { flexDirection: "row", gap: 12, marginTop: 16 },
   secondaryBtn: { height: 50, borderRadius: 25, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" },

@@ -79,7 +79,6 @@ const styles = StyleSheet.create({
     color: '#010135',
     marginBottom: 12,
     textAlign: 'center',
-    fontFamily: 'Aeonik-Bold',
   },
   message: {
     fontSize: 15,
@@ -87,7 +86,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 32,
-    fontFamily: 'Aeonik-Regular',
   },
   button: {
     paddingVertical: 14,
@@ -99,7 +97,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
-    fontFamily: 'Aeonik-Bold',
   },
   buttonContainer: {
     alignItems: 'center',
@@ -117,7 +114,6 @@ const styles = StyleSheet.create({
     color: '#010135',
     fontSize: 15,
     fontWeight: '600',
-    fontFamily: 'Aeonik-Bold',
   },
 });
 

@@ -20,9 +20,10 @@ export const COLORS = {
 };
 
 export const FONTS = {
-  regular: 'Aeonik-Regular',
-  medium: 'Aeonik-Medium',
-  bold: 'Aeonik-Bold',
+  // Aeonik isn't bundled: use the system font everywhere (react-native-web maps "System" too).
+  regular: 'System',
+  medium: 'System',
+  bold: 'System',
   // Fallback to system fonts if custom fonts not loaded
   regularFallback: 'System',
   mediumFallback: 'System',

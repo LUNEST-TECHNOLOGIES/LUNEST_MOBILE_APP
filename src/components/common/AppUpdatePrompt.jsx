@@ -187,37 +187,9 @@ export default function AppUpdatePrompt() {
 
 export function UpdateCard({ busy, onRestart, onLater }) {
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(width - 56, Platform.OS === "android" ? 328 : 300);
+  const cardWidth = Math.min(width - 56, 320);
 
-  if (Platform.OS === "android") {
-    // Material 3 basic dialog: tonal surface, centred icon + headline, text buttons on the right.
-    return (
-      <View accessibilityViewIsModal accessibilityRole="alert" style={[styles.m3Card, { width: cardWidth }]}>
-        <Ionicons name={busy ? "sync" : "cloud-download-outline"} size={24} color={NAVY} style={styles.m3Icon} />
-        <Text style={styles.m3Title}>{busy ? "Updating LUNEST…" : "Update ready"}</Text>
-        <Text style={styles.m3Body}>
-          {busy
-            ? "This takes a moment. LUNEST opens again by itself."
-            : "A new version of LUNEST has downloaded. Restart to start using it."}
-        </Text>
-        {busy ? (
-          <ActivityIndicator color={NAVY} style={{ marginTop: 20 }} />
-        ) : (
-          <View style={styles.m3Actions}>
-            <Pressable accessibilityRole="button" onPress={onLater} android_ripple={{ color: "rgba(1,1,53,0.12)", borderless: false }} style={styles.m3TextButton}>
-              <Text style={styles.m3TextButtonLabel}>Not now</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Restart to update" onPress={onRestart} android_ripple={{ color: "rgba(255,255,255,0.25)" }} style={styles.m3FilledButton}>
-              <Text style={styles.m3FilledButtonLabel}>Restart now</Text>
-            </Pressable>
-          </View>
-        )}
-      </View>
-    );
-  }
-
-  // iOS + web: glass card (Liquid Glass when available, otherwise a blur material).
-  const glass = loadGlass();
+  // Same centred layout everywhere: glass on iOS/web, a solid card on Android.
   const content = (
     <View style={styles.glassInner}>
       <View style={styles.iconBubble}>
@@ -247,6 +219,15 @@ export function UpdateCard({ busy, onRestart, onLater }) {
     </View>
   );
 
+  if (Platform.OS === "android") {
+    return (
+      <View accessibilityViewIsModal accessibilityRole="alert" style={[styles.glassCard, styles.androidCard, { width: cardWidth }]}>
+        {content}
+      </View>
+    );
+  }
+
+  const glass = loadGlass();
   if (glass?.GlassView) {
     const { GlassView } = glass;
     // The glass is a background layer: children inside a native GlassView don't receive taps
@@ -325,19 +306,6 @@ const styles = StyleSheet.create({
   primaryLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
   secondaryButton: { alignSelf: "stretch", minHeight: 46, alignItems: "center", justifyContent: "center", marginTop: 4 },
   secondaryLabel: { color: NAVY, fontSize: 15, fontWeight: "600" },
-  // ---- Android Material 3 ----
-  m3Card: {
-    backgroundColor: "#F3F3FA",
-    borderRadius: 28,
-    padding: 24,
-    elevation: 6,
-  },
-  m3Icon: { alignSelf: "center", marginBottom: 16 },
-  m3Title: { fontSize: 24, lineHeight: 32, color: "#1A1B2E", textAlign: "center" },
-  m3Body: { fontSize: 14, lineHeight: 20, letterSpacing: 0.25, color: "#46465A", marginTop: 16 },
-  m3Actions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 24 },
-  m3TextButton: { height: 40, paddingHorizontal: 12, borderRadius: 20, justifyContent: "center", overflow: "hidden" },
-  m3TextButtonLabel: { color: NAVY, fontSize: 14, fontWeight: "600", letterSpacing: 0.1 },
-  m3FilledButton: { height: 40, paddingHorizontal: 24, borderRadius: 20, justifyContent: "center", backgroundColor: NAVY, overflow: "hidden" },
-  m3FilledButtonLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", letterSpacing: 0.1 },
+  // ---- Android: solid card, same layout as iOS ----
+  androidCard: { backgroundColor: "#FFFFFF", elevation: 12 },
 });

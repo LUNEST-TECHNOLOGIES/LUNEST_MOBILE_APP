@@ -3103,7 +3103,6 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 14,
     fontWeight: "700",
-    fontFamily: "Aeonik TRIAL",
     textAlign: "center",
   },
   outlineButton: {
@@ -3115,7 +3114,6 @@ const styles = StyleSheet.create({
     color: "#010135",
     fontSize: 14,
     fontWeight: "700",
-    fontFamily: "Aeonik TRIAL",
     textAlign: "center",
   },
   outlineDangerButton: {
@@ -3127,7 +3125,6 @@ const styles = StyleSheet.create({
     color: "#b70808",
     fontSize: 14,
     fontWeight: "700",
-    fontFamily: "Aeonik TRIAL",
     textAlign: "center",
   },
 

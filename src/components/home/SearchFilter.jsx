@@ -76,10 +76,8 @@ const SearchFilter = ({
 
           {/* Filter Button */}
           <Pressable
-            style={({ pressed }) => [
-              styles.filterButton,
-              pressed && styles.filterButtonPressed,
-            ]}
+            style={styles.filterButton}
+            android_ripple={{ color: "rgba(0,0,0,0.08)", borderless: true }}
             onPress={onFilterPress}
           >
             <FilterIcon width={20} height={20} color="#7C7C7C" />
@@ -142,8 +140,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     paddingLeft: 18,
     paddingRight: 18,
-    paddingTop: 8,
-    paddingBottom: 8,
+    height: 46,
     gap: 10,
     borderWidth: 1,
     borderColor: "#7C7C7C",
@@ -152,6 +149,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: "#000000",
+    // Android adds its own vertical padding to inputs; keep the bar 46pt like iOS.
+    paddingVertical: 0,
+    includeFontPadding: false,
+    height: "100%",
   },
   filterButton: {
     borderRadius: 12,

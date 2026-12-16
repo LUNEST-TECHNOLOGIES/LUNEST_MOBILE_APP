@@ -347,7 +347,6 @@ const styles = StyleSheet.create({
   },
   checkInTypo: {
     textAlign: "left",
-    fontFamily: "Aeonik Pro",
     fontWeight: "500",
     fontSize: 14,
   },
@@ -360,7 +359,6 @@ const styles = StyleSheet.create({
   verifiedTypo: {
     fontSize: 12,
     textAlign: "left",
-    fontFamily: "Aeonik Pro",
     fontWeight: "500",
   },
   component62ParentShadowBox: {
@@ -379,7 +377,6 @@ const styles = StyleSheet.create({
   pleaseMakeSureTypo: {
     color: "#292929",
     textAlign: "left",
-    fontFamily: "Aeonik Pro",
     fontWeight: "500",
     fontSize: 14,
   },
@@ -397,7 +394,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonTypo: {
-    fontFamily: "Aeonik TRIAL",
     fontSize: 16,
   },
   buttonStyle3Border: {
@@ -564,7 +560,6 @@ const styles = StyleSheet.create({
     left: "50%",
     textAlign: "left",
     color: "#000",
-    fontFamily: "Aeonik Pro",
     fontWeight: "500",
     position: "absolute",
   },
@@ -590,7 +585,6 @@ const styles = StyleSheet.create({
   button: {
     fontWeight: "700",
     lineHeight: 16,
-    fontFamily: "Aeonik TRIAL",
     textAlign: "left",
     color: "#fff",
   },
@@ -609,7 +603,6 @@ const styles = StyleSheet.create({
     color: "#b70808",
     fontWeight: "700",
     lineHeight: 16,
-    fontFamily: "Aeonik TRIAL",
     textAlign: "left",
   },
 });

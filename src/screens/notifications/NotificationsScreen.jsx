@@ -607,7 +607,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "600",
     color: "#111827",
-    fontFamily: "Sora",
   },
   markAllButton: {
     flexDirection: "row",
@@ -677,7 +676,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     color: "#111827",
-    fontFamily: "Sora",
   },
   loadingContainer: {
     flex: 1,

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -1133,10 +1134,13 @@ const PersonalInfoEditScreen = () => {
         animationType="fade"
         onRequestClose={() => setShowEditModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={styles.modalOverlay}
+        >
           <View style={styles.editModalContent}>
             <View style={styles.editModalHeader}>
-              <Text style={styles.editModalTitle}>
+              <Text style={styles.editModalTitle} numberOfLines={2}>
                 Update {editField?.label}
               </Text>
               <TouchableOpacity
@@ -1196,7 +1200,7 @@ const PersonalInfoEditScreen = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Phone Verification Modal */}
@@ -1537,19 +1541,22 @@ const styles = StyleSheet.create({
   },
   editModalContent: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 24,
-    width: "85%",
-    maxWidth: 400,
+    borderRadius: 20,
+    padding: 22,
+    width: "88%",
+    maxWidth: 420,
   },
   editModalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
+    alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 18,
   },
   editModalTitle: {
+    flex: 1,
     fontSize: 18,
+    lineHeight: 24,
     fontWeight: "600",
 
     color: "#000000",
@@ -1584,7 +1591,9 @@ const styles = StyleSheet.create({
   },
   editModalButtons: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 12,
+    width: "100%",
   },
   cancelButton: {
     flex: 1,
@@ -1605,7 +1614,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#192DFF",
+    backgroundColor: "#010135",
     alignItems: "center",
     justifyContent: "center",
   },

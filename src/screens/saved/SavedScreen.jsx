@@ -18,6 +18,8 @@ import * as ImageUtils from "../../utils/imageUtils";
 
 
 import EmptyState from "../../components/common/EmptyState";
+import { BadgePercent } from "lucide-react-native";
+import { formatStrikePrice, getActiveDiscount } from "../../utils/discountOffer";
 import ListingSkeleton from "../../components/common/ListingSkeleton";
 import ToastNotification, { TOAST_TYPE } from "../../components/common/ToastNotification";
 
@@ -285,6 +287,8 @@ const SavedScreen = () => {
     };
 
     const rawPrice = extractPrice(listing);
+    const discount = getActiveDiscount(listing.discountOffer);
+    const shownPrice = discount ? Math.round(rawPrice * (1 - discount.percentage / 100)) : rawPrice;
 
     const rawPeriod =
       listing.pricingPeriod ||
@@ -316,6 +320,13 @@ const SavedScreen = () => {
             ) : (
               <View style={styles.placeholderImage}>
                 <Ionicons name="image-outline" size={40} color="#9CA3AF" />
+              </View>
+            )}
+            {/* Promo badge: same place as on the main property card */}
+            {discount && (
+              <View pointerEvents="none" style={styles.promoBadge}>
+                <BadgePercent size={12} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.promoBadgeText}>{discount.percentage}% OFF</Text>
               </View>
             )}
             {/* Booked Status Badge */}
@@ -361,9 +372,12 @@ const SavedScreen = () => {
           </View>
           <View style={styles.priceRow}>
             <View>
-              <Text style={styles.price}>
-                {formatPrice(rawPrice)}
-              </Text>
+              <View style={styles.priceLine}>
+                <Text style={styles.price} numberOfLines={1}>
+                  {formatPrice(shownPrice)}
+                </Text>
+                {discount ? <Text style={styles.strikePrice} numberOfLines={1}>{formatStrikePrice(rawPrice)}</Text> : null}
+              </View>
               <Text style={styles.perYear}>
                 {pricingPeriod}
               </Text>
@@ -577,6 +591,10 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#111827",
   },
+  priceLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  strikePrice: { fontSize: 11, color: "#9CA3AF", textDecorationLine: "line-through", flexShrink: 1 },
+  promoBadge: { position: "absolute", right: 8, bottom: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
+  promoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 11 },
   perYear: {
     fontSize: 11,
     color: "#6B7280",

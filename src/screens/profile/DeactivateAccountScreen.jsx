@@ -246,7 +246,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "600",
     color: "#010135",
-    fontFamily: "Aeonik TRIAL",
   },
   headerSpacer: {
     width: 40,
@@ -272,7 +271,6 @@ const styles = StyleSheet.create({
     color: "#010135",
     textAlign: "center",
     marginBottom: 16,
-    fontFamily: "Aeonik Pro",
   },
   warningDescription: {
     fontSize: 14,
@@ -280,7 +278,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     marginBottom: 40,
-    fontFamily: "Aeonik Pro",
   },
   buttonsContainer: {
     flexDirection: "row",
@@ -300,7 +297,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#B70808",
-    fontFamily: "Aeonik TRIAL",
   },
   cancelButton: {
     paddingVertical: 14,
@@ -312,7 +308,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#fff",
-    fontFamily: "Aeonik TRIAL",
   },
   // Modal styles
   modalOverlay: {
@@ -346,7 +341,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#010135",
     marginBottom: 12,
-    fontFamily: "Aeonik TRIAL",
   },
   modalDescription: {
     fontSize: 14,
@@ -354,7 +348,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 24,
-    fontFamily: "Aeonik Pro",
   },
   modalButtons: {
     flexDirection: "row",
@@ -381,13 +374,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#333",
-    fontFamily: "Aeonik TRIAL",
   },
   modalConfirmText: {
     fontSize: 14,
     fontWeight: "600",
     color: "#fff",
-    fontFamily: "Aeonik TRIAL",
   },
 });
 

@@ -17,6 +17,8 @@ import {
   View,
 } from "react-native";
 import ShieldTickIcon from "../../assets/icons/shield-tick.svg";
+import { BadgePercent } from "lucide-react-native";
+import { formatStrikePrice, getActiveDiscount } from "../../utils/discountOffer";
 import configService from "../../services/configService";
 import { resolveImageUrlSync } from "../../utils/imageUtils";
 
@@ -118,7 +120,9 @@ const ListingCard = ({ listing, onPress, cardWidth }) => {
   const safePriceUnit = formatPricingPeriod(
     listing.priceUnit || listing.pricingPeriod || "night",
   );
-  const safeFormattedPrice = String(formatPrice(parseFloat(safePrice) || 0));
+  const activeDiscount = getActiveDiscount(listing.discountOffer);
+  const basePrice = parseFloat(safePrice) || 0;
+  const safeFormattedPrice = String(formatPrice(activeDiscount ? Math.round(basePrice * (1 - activeDiscount.percentage / 100)) : basePrice));
   const safeAvailability = listing.isAvailable ? "Available" : "Unavailable";
 
   // Safe rating - ensure it's a valid number before formatting
@@ -232,6 +236,14 @@ const ListingCard = ({ listing, onPress, cardWidth }) => {
           </View>
         )}
 
+        {/* Promo badge: same place as on the main property card */}
+        {activeDiscount && (
+          <View pointerEvents="none" style={styles.promoBadge}>
+            <BadgePercent size={12} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.promoBadgeText}>{activeDiscount.percentage}% OFF</Text>
+          </View>
+        )}
+
         {/* Verified Badge */}
         {listing.isVerified && (
           <View style={styles.verifiedBadgeContainer}>
@@ -305,7 +317,8 @@ const ListingCard = ({ listing, onPress, cardWidth }) => {
             <Text style={styles.price} numberOfLines={1}>
               ₦{safeFormattedPrice}
             </Text>
-            <Text style={styles.perNight}>/{safePriceUnit}</Text>
+            {activeDiscount ? <Text style={styles.strikePrice} numberOfLines={1}>{formatStrikePrice(basePrice)}</Text> : null}
+            <Text style={styles.perNight} numberOfLines={1}>per {safePriceUnit}</Text>
           </View>
           {/* Show availability only for approved listings, otherwise show status */}
           {isApproved ? (
@@ -649,6 +662,7 @@ const styles = StyleSheet.create({
   priceContainer: {
     flexDirection: "row",
     alignItems: "baseline",
+    gap: 4,
     flex: 1,
   },
   price: {
@@ -657,6 +671,9 @@ const styles = StyleSheet.create({
 
     color: "#000000",
   },
+  strikePrice: { fontSize: 10, color: "#9CA3AF", textDecorationLine: "line-through", flexShrink: 1 },
+  promoBadge: { position: "absolute", right: 10, bottom: 10, zIndex: 3, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
+  promoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 11 },
   perNight: {
     fontSize: 10,
 

@@ -1,4 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BadgePercent } from "lucide-react-native";
+import { formatStrikePrice, getActiveDiscount } from "../../utils/discountOffer";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -519,6 +521,9 @@ const HostInformation = () => {
                     const imgUrl = firstImage ? convertImageUrl(firstImage) : null;
                     
                     const listingImage = imgUrl ? { uri: imgUrl } : require("../../assets/images/prop_image.png");
+                    const promo = getActiveDiscount(listing.discountOffer);
+                    const basePrice = Number(listing.price || listing.propertyPrice?.price || 0);
+                    const promoPrice = promo ? Math.round(basePrice * (1 - promo.percentage / 100)) : basePrice;
 
                     return (
                       <Pressable
@@ -531,11 +536,19 @@ const HostInformation = () => {
                           })
                         }
                       >
-                        <Image
-                          source={listingImage}
-                          style={styles.listingImage}
-                          contentFit="cover"
-                        />
+                        <View>
+                          <Image
+                            source={listingImage}
+                            style={styles.listingImage}
+                            contentFit="cover"
+                          />
+                          {promo && (
+                            <View pointerEvents="none" style={styles.promoBadge}>
+                              <BadgePercent size={12} color="#FFFFFF" strokeWidth={2.4} />
+                              <Text style={styles.promoBadgeText}>{promo.percentage}% OFF</Text>
+                            </View>
+                          )}
+                        </View>
                         <View style={styles.listingInfo}>
                           <Text style={styles.listingTitle}>
                             {listing.propertyName || "Untitled"}
@@ -561,8 +574,9 @@ const HostInformation = () => {
                           </Text>
                           <View style={styles.priceRow}>
                             <Text style={styles.listingPrice}>
-                              ₦{smartFormatPrice(listing.price || listing.propertyPrice?.price || "0", true)}
+                              ₦{smartFormatPrice(promoPrice || "0", true)}
                             </Text>
+                            {promo ? <Text style={styles.strikePrice} numberOfLines={1}>{formatStrikePrice(basePrice)}</Text> : null}
                             <Text style={styles.listingPeriod}>
                               per {listing.pricingPeriod || listing.rentalPeriod || "Year"}
                             </Text>
@@ -889,6 +903,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#7C7C7C",
   },
+  strikePrice: { fontSize: 11, color: "#9CA3AF", textDecorationLine: "line-through", flexShrink: 1 },
+  promoBadge: { position: "absolute", right: 8, bottom: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#E11D48", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
+  promoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 11 },
   listingCard: {
     flexDirection: "row",
     gap: 12,

@@ -2080,15 +2080,15 @@ const PropertyDetailsScreen = () => {
               <View style={styles.priceRow}>
                 {propertyData.discountOffer ? (
                   // Promo: new price first (sized to fit), then the old price short (₦1.60M), then the period — one unbroken line
-                  <View style={[styles.priceAmountGroup, styles.noShrink]}>
+                  <View style={[styles.priceAmountGroup, styles.promoPriceGroup]}>
                     <Text style={[styles.price, styles.noShrink, { fontSize: promoPriceFontSize(propertyData.promoPriceText) }]} numberOfLines={1}>{propertyData.promoPriceText}</Text>
                     <Text style={[styles.originalPrice, styles.noShrink]} numberOfLines={1}>{formatStrikePrice(propertyData.originalPriceAmount)}</Text>
-                    <Text style={[styles.priceType, styles.noShrink]} numberOfLines={1}>/{String(propertyData.priceType || "").replace(/^per\s+/i, "")}</Text>
+                    <Text style={[styles.priceType, styles.noShrink]} numberOfLines={1}>per {String(propertyData.priceType || "").replace(/^per\s+/i, "")}</Text>
                   </View>
                 ) : (
                   <View style={styles.priceAmountGroup}>
                     <Text style={[styles.price, { fontSize: getResponsivePriceFontSize(propertyData.priceAmount) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{propertyData.price}</Text>
-                    <Text style={styles.priceType}>/ {propertyData.priceType}</Text>
+                    <Text style={[styles.priceType, styles.noShrink]} numberOfLines={1}>per {String(propertyData.priceType || "").replace(/^per\s+/i, "")}</Text>
                   </View>
                 )}
                 <Text style={styles.rentalType}>{propertyData.rentalType}</Text>
@@ -3077,6 +3077,8 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   noShrink: { flexShrink: 0 },
+  // Promo line: new price, old price, "per year". Wraps the period to the next line rather than cutting it off.
+  promoPriceGroup: { flexWrap: "wrap", rowGap: 2, maxWidth: "100%" },
   priceAmountGroup: {
     flexDirection: "row",
     alignItems: "baseline",

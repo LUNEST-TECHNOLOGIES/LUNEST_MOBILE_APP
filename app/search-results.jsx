@@ -354,7 +354,7 @@ const SearchResultsScreen = () => {
               <Text style={styles.strikePrice} numberOfLines={1}>{formatStrikePrice(item.price)}</Text>
             ) : null}
             <Text style={styles.periodText} numberOfLines={1}>
-              {discount ? "/" : "per "}{formatPricingPeriod(item.pricingPeriod)}
+              per {formatPricingPeriod(item.pricingPeriod)}
             </Text>
           </View>
         </View>

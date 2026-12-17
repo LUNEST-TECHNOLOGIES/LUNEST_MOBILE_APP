@@ -369,11 +369,11 @@ const PropertyListingCard = ({
         {/* Price and Availability Row */}
         <View style={styles.priceRow}>
           <View style={styles.priceContainer}>
-            {activeDiscount && <Text style={styles.originalPrice}>{currency}{formatPrice(price)}</Text>}
             <Text style={styles.price}>
               {currency}
               {formatPrice(displayedPrice)}
             </Text>
+            {activeDiscount && <Text style={styles.originalPrice}>{currency}{formatPrice(price)}</Text>}
             <Text style={styles.perNight}>
               per {formatPricingPeriod(pricingPeriod)}
             </Text>
